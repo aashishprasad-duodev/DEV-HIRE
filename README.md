@@ -24,3 +24,5 @@ Create a Google OAuth web client and add `http://localhost:5000/api/auth/google/
 After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. The foundation milestone is complete; later milestones remain in progress.
+
+The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, test evidence, and remaining OAuth verification.

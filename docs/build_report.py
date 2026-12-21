@@ -1,0 +1,94 @@
+from pathlib import Path
+from docx import Document
+from docx.shared import Inches, Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'DEV-HIRE-Implementation-Report.docx'
+
+doc = Document()
+section = doc.sections[0]
+section.top_margin = section.bottom_margin = Inches(1)
+section.left_margin = section.right_margin = Inches(1)
+styles = doc.styles
+styles['Normal'].font.name = 'Times New Roman'
+styles['Normal'].font.size = Pt(12)
+styles['Normal'].paragraph_format.space_after = Pt(6)
+for name, size in [('Title', 18), ('Heading 1', 15), ('Heading 2', 13)]:
+    styles[name].font.name = 'Times New Roman'
+    styles[name].font.size = Pt(size)
+    styles[name].font.color.rgb = None
+for border in styles['Title'].element.xpath('./w:pPr/w:pBdr/w:bottom'):
+    border.set(qn('w:val'), 'nil')
+
+def p(text='', style=None):
+    return doc.add_paragraph(text, style)
+
+def code(lines):
+    for line in lines.strip().splitlines():
+        para = doc.add_paragraph()
+        para.paragraph_format.space_after = Pt(0)
+        run = para.add_run(line)
+        run.font.name = 'Consolas'
+        run.font.size = Pt(8)
+
+def figure(path, caption):
+    para = doc.add_paragraph()
+    para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    para.add_run().add_picture(str(ROOT / path), width=Inches(6.25))
+    cap = doc.add_paragraph(caption)
+    cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    cap.paragraph_format.keep_with_previous = True
+
+doc.add_paragraph('DEV-HIRE Implementation Report', 'Title')
+p('Foundation completed; identity work in progress. Updated 21 December 2026.')
+p('This report explains the implementation in the repository. It distinguishes working code from the Google sign-in flow that still needs a configured OAuth client and a live callback test.')
+
+doc.add_heading('1. Product and project structure', 1)
+p('DEV-HIRE is a MERN job portal for candidates, people posting jobs, and administrators. PRD.md states the workflows; ERD.md records the logical data relationships; API.md defines response conventions; milestones.html tracks completion. The React client is in client/, and the Express API and MongoDB code are in server/.')
+p('The account role is USER by default. HIRER is a capability after a user posts a job. ADMIN is a separate role assigned outside the public sign-in flow. The job and application workflows remain future milestones.')
+
+doc.add_heading('2. Milestone 1: foundation', 1)
+p('I created the MERN projects, a GitHub Actions build workflow, and seven MongoDB models: User, Profile, Job, Application, ApplicationStatusHistory, Report, and AuditLog. The setup script creates collections and indexes. The seed script inserts two local demonstration jobs under a demonstration hirer account; it is disabled in production.')
+doc.add_heading('Example: prevent duplicate applications', 2)
+code("""const application = new mongoose.Schema({
+  jobId: ref('Job'), applicantId: ref('User'),
+  status: { type: String, default: 'SUBMITTED' }
+}, { timestamps: true });
+application.index({ jobId: 1, applicantId: 1 }, { unique: true });""")
+p('The compound unique index permits at most one application by the same person to the same job. Future application routes must also check the signed-in user and job status.')
+doc.add_heading('Example: repeatable database setup', 2)
+code("""await mongoose.connect(process.env.MONGODB_URI);
+for (const model of models) {
+  await model.createCollection();
+  await model.createIndexes();
+}""")
+p('Run npm --prefix server run db:setup, then npm --prefix server run db:seed for local demonstration data. The setup and seed commands completed against the local MongoDB service. The frontend production build passed, and the first GitHub CI run succeeded.')
+figure('foundation-ci.jpg', 'Figure 1. The first GitHub Actions CI run completed successfully.')
+
+doc.add_heading('3. Milestone 2: identity and profile', 1)
+p('The server now exposes a Google OAuth entry route and callback using Passport, with sessions stored in MongoDB. A first successful, verified Google identity creates a USER account and Profile. Existing accounts are found by Google subject ID. Suspended accounts are refused. The signed-in user can read their own profile, update an allowed set of fields, and log out.')
+doc.add_heading('Example: protect profile editing', 2)
+code("""app.patch('/api/profile', requireUser, async (req, res, next) => {
+  const allowed = ['bio', 'location', 'skills',
+    'resumeUrl', 'portfolioUrl', 'theme'];
+  const changes = Object.fromEntries(Object.entries(req.body)
+    .filter(([key]) => allowed.includes(key)));
+  const profile = await Profile.findOneAndUpdate(
+    { userId: req.user.id }, { $set: changes },
+    { new: true, upsert: true, runValidators: true });
+  res.json({ data: profile });
+});""")
+p('The user ID comes from the authenticated session, not from a request body. The route accepts only profile fields, so a caller cannot set accountRole or isHirer through it. An unauthenticated PATCH request returned HTTP 401 in the local check.')
+doc.add_heading('Frontend and theme', 2)
+p('The profile screen offers Google sign-in when signed out and a profile form when signed in. The theme toggle stores LIGHT or DARK locally; for a signed-in user, it also saves the choice in Profile. Mobile navigation remains visible at narrow widths. When OAuth credentials are absent, the UI says configuration is pending.')
+figure('identity-progress.jpg', 'Figure 2. The profile screen before OAuth credentials are configured.')
+
+doc.add_heading('4. Configuration and remaining verification', 1)
+p('Create a Google OAuth web application and register this exact callback URI: http://localhost:5000/api/auth/google/callback. Place GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, and MONGODB_URI in server/.env. The .env file is ignored by Git. Restart the server, then test sign-in, account creation, session persistence, profile save, and logout in a browser.')
+p('At this report date, no Google client credentials exist in this workspace. Therefore Milestone 2 remains in progress and its two live authentication checkboxes remain unchecked. The theme and responsive shell checkbox is checked. Job posting, applications, and administration are later milestones.')
+p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
+
+doc.save(OUT)
+print(OUT)

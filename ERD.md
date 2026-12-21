@@ -1,5 +1,7 @@
 # DEV-HIRE Entity Relationship Diagram
 
+This diagram describes logical relationships. The MERN implementation uses MongoDB collections and ObjectId references, with indexes created by `npm --prefix server run db:setup`.
+
 ## Mermaid ER diagram
 
 ```mermaid

@@ -15,6 +15,12 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-This is an early foundation. Google OAuth, server-side permissions, application workflows, and the admin panel are not complete. The API currently exposes only health and published-job reads. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation milestone is complete and identity work is in progress. Google OAuth needs client credentials and a live callback test. Job/application workflows and the admin panel are not complete. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+
+## Google OAuth setup
+
+Create a Google OAuth web client and add `http://localhost:5000/api/auth/google/callback` as an authorized redirect URI. Put its client ID and secret in `server/.env`; set a long random `SESSION_SECRET`. The server stores sessions in MongoDB. Restart the server after setting environment values. Without credentials, the UI clearly shows that sign-in is pending configuration.
+
+After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. The foundation milestone is complete; later milestones remain in progress.

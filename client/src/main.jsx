@@ -1,14 +1,65 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Search, BriefcaseBusiness, Moon, Sun, ArrowUpRight } from 'lucide-react';
+import { Search, BriefcaseBusiness, Moon, Sun, ArrowUpRight, UserRound, LogOut } from 'lucide-react';
 import './styles.css';
 
+const API = 'http://localhost:5000';
 const demoJobs = [
-  { _id: '1', title: 'Frontend Engineer', company: 'Northstar Labs', location: 'Remote · India', workplace: 'REMOTE', skills: ['React', 'TypeScript'], description: 'Build thoughtful interfaces for products used by ambitious teams.' },
-  { _id: '2', title: 'Product Designer', company: 'Kite Systems', location: 'Bengaluru · Hybrid', workplace: 'HYBRID', skills: ['Figma', 'UX Research'], description: 'Shape simple, human experiences from first idea to final pixel.' },
-  { _id: '3', title: 'Node.js Developer', company: 'Orbit Works', location: 'Pune · On-site', workplace: 'ONSITE', skills: ['Node.js', 'MongoDB'], description: 'Help us build reliable APIs for the next generation of work.' }
+  { _id: 'demo-1', title: 'Frontend Engineer', location: 'Remote · India', workplace: 'REMOTE', skills: ['React', 'TypeScript'], description: 'Build thoughtful interfaces for product teams.' },
+  { _id: 'demo-2', title: 'Node.js Developer', location: 'Pune, India', workplace: 'ONSITE', skills: ['Node.js', 'MongoDB'], description: 'Build dependable APIs and services.' }
 ];
-function App() { const [dark, setDark] = useState(true); const [q, setQ] = useState(''); const [jobs, setJobs] = useState(demoJobs);
-  useEffect(() => { fetch(`http://localhost:5000/api/jobs?q=${encodeURIComponent(q)}`).then(r => r.ok ? r.json() : null).then(result => result && setJobs(result.data)).catch(() => {}); }, [q]);
-  return <div className={dark ? 'app dark' : 'app'}><nav><div className="brand"><span className="mark"><BriefcaseBusiness size={17}/></span> DEV-HIRE</div><div className="navlinks"><a className="active">Home</a><a>Applied jobs</a><a>Post a job</a></div><div className="actions"><button className="icon" onClick={() => setDark(!dark)}>{dark ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="avatar">AP</button></div></nav><main><section className="hero"><p className="eyebrow">A better way to find your next move</p><h1>Work that feels<br/><em>worthwhile.</em></h1><p className="intro">Find meaningful opportunities with teams building what’s next.</p><div className="search"><Search size={19}/><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search roles, skills, or companies"/><button>Search</button></div></section><section className="list"><div className="listhead"><div><p className="eyebrow">Curated for you</p><h2>Open opportunities <span>{jobs.length}</span></h2></div><a className="viewall">View all jobs <ArrowUpRight size={15}/></a></div><div className="grid">{jobs.map(job => <article className="job" key={job._id}><div className="jobtop"><div className="companylogo">{(job.company || 'DH').slice(0,2).toUpperCase()}</div><span className="type">{job.workplace || 'REMOTE'}</span></div><h3>{job.title}</h3><p className="company">{job.company || 'DEV-HIRE partner'} · {job.location}</p><p className="desc">{job.description}</p><div className="tags">{(job.skills || []).map(s => <span key={s}>{s}</span>)}</div><button className="apply">View role <ArrowUpRight size={15}/></button></article>)}</div></section></main><footer><span>DEV-HIRE © 2026</span><span>Made for people who care about their work.</span></footer></div> }
-createRoot(document.getElementById('root')).render(<App />);
+const call = (path, options = {}) => fetch(`${API}${path}`, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options }).then(async response => {
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message || 'Request failed');
+  return body;
+});
+
+function App() {
+  const [page, setPage] = useState('home');
+  const [theme, setTheme] = useState(localStorage.getItem('devhire-theme') || 'DARK');
+  const [q, setQ] = useState('');
+  const [jobs, setJobs] = useState(demoJobs);
+  const [account, setAccount] = useState(null);
+  const [oauthConfigured, setOauthConfigured] = useState(false);
+  const [form, setForm] = useState({ bio: '', location: '', skills: '', resumeUrl: '', portfolioUrl: '' });
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => { call('/api/auth/me').then(result => {
+    setAccount(result.data); setOauthConfigured(result.oauthConfigured);
+    if (result.data?.profile) {
+      const p = result.data.profile;
+      setForm({ bio: p.bio || '', location: p.location || '', skills: (p.skills || []).join(', '), resumeUrl: p.resumeUrl || '', portfolioUrl: p.portfolioUrl || '' });
+      if (p.theme && p.theme !== 'SYSTEM') setTheme(p.theme);
+    }
+  }).catch(() => setNotice('The API is unavailable. Start the server to sign in.')); }, []);
+  useEffect(() => { localStorage.setItem('devhire-theme', theme); }, [theme]);
+  useEffect(() => { call(`/api/jobs?q=${encodeURIComponent(q)}`).then(result => setJobs(result.data)).catch(() => setJobs(demoJobs.filter(job => `${job.title} ${job.location}`.toLowerCase().includes(q.toLowerCase())))); }, [q]);
+
+  async function switchTheme() {
+    const next = theme === 'DARK' ? 'LIGHT' : 'DARK'; setTheme(next);
+    if (account) try { await call('/api/profile', { method: 'PATCH', body: JSON.stringify({ theme: next }) }); } catch { setNotice('Theme saved on this device. Profile sync failed.'); }
+  }
+  async function saveProfile(event) {
+    event.preventDefault(); setNotice('');
+    try {
+      const payload = { ...form, skills: form.skills.split(',').map(s => s.trim()).filter(Boolean), theme };
+      const result = await call('/api/profile', { method: 'PATCH', body: JSON.stringify(payload) });
+      setAccount(current => ({ ...current, profile: result.data })); setNotice('Profile saved.');
+    } catch (error) { setNotice(error.message); }
+  }
+  async function logout() {
+    try { await call('/api/auth/logout', { method: 'POST' }); setAccount(null); setPage('home'); setNotice('Signed out.'); }
+    catch (error) { setNotice(error.message); }
+  }
+  const login = () => { if (oauthConfigured) window.location.assign(`${API}/api/auth/google`); else setNotice('Google sign-in needs a client ID and secret in server/.env.'); };
+
+  return <div className={theme === 'DARK' ? 'app dark' : 'app'}>
+    <nav><div className="brand" onClick={() => setPage('home')}><span className="mark"><BriefcaseBusiness size={17}/></span> DEV-HIRE</div>
+      <div className="navlinks"><a className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}>Home</a><a onClick={() => setPage('applied')}>Applied jobs</a><a onClick={() => setPage('posted')}>Post a job</a></div>
+      <div className="actions"><button className="icon" aria-label="Toggle theme" onClick={switchTheme}>{theme === 'DARK' ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="avatar" aria-label="Open profile" onClick={() => setPage('profile')}>{account?.user?.avatarUrl ? <img src={account.user.avatarUrl} alt=""/> : <UserRound size={18}/>}</button></div></nav>
+    {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
+    <main>{page === 'home' ? <><section className="hero"><p className="eyebrow">A better way to find your next move</p><h1>Work that feels<br/><em>worthwhile.</em></h1><p className="intro">Find meaningful opportunities with teams building what’s next.</p><div className="search"><Search size={19}/><input value={q} onChange={event => setQ(event.target.value)} placeholder="Search roles, skills, or companies"/><button>Search</button></div></section><section className="list"><div className="listhead"><div><p className="eyebrow">Curated for you</p><h2>Open opportunities <span>{jobs.length}</span></h2></div></div><div className="grid">{jobs.map(job => <article className="job" key={job._id}><div className="jobtop"><div className="companylogo">DH</div><span className="type">{job.workplace || 'REMOTE'}</span></div><h3>{job.title}</h3><p className="company">DEV-HIRE · {job.location}</p><p className="desc">{job.description}</p><div className="tags">{(job.skills || []).map(skill => <span key={skill}>{skill}</span>)}</div><button className="apply">View role <ArrowUpRight size={15}/></button></article>)}</div></section></> : page === 'profile' ? <section className="workspace"><p className="eyebrow">Your account</p><h1>Profile<span className="serif">.</span></h1>{account ? <><div className="identity"><div className="identity-icon">{account.user.avatarUrl ? <img src={account.user.avatarUrl} alt=""/> : <UserRound/>}</div><div><strong>{account.user.displayName}</strong><p>{account.user.email} · {account.user.isHirer ? 'HIRER' : account.user.accountRole}</p></div><button className="secondary" onClick={logout}><LogOut size={15}/> Sign out</button></div><form onSubmit={saveProfile} className="profile-form"><label>Bio<textarea value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })}/></label><label>Location<input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })}/></label><label>Skills <small>comma separated</small><input value={form.skills} onChange={e => setForm({ ...form, skills: e.target.value })}/></label><label>Resume URL<input type="url" value={form.resumeUrl} onChange={e => setForm({ ...form, resumeUrl: e.target.value })}/></label><label>Portfolio URL<input type="url" value={form.portfolioUrl} onChange={e => setForm({ ...form, portfolioUrl: e.target.value })}/></label><button className="primary">Save profile</button></form></> : <div className="empty"><UserRound size={26}/><h2>Make this space yours.</h2><p>Sign in with Google to save your profile and keep track of your hiring activity.</p><button className="primary" onClick={login}>Continue with Google</button>{!oauthConfigured && <p className="setup-note">Google OAuth setup is pending. See the README for configuration.</p>}</div>}</section> : <section className="workspace"><p className="eyebrow">DEV-HIRE workspace</p><h1>{page === 'applied' ? 'Applied jobs' : 'Post a job'}<span className="serif">.</span></h1><div className="empty"><BriefcaseBusiness size={26}/><h2>{page === 'applied' ? 'Track your applications.' : 'Your hiring workspace.'}</h2><p>{account ? 'This workflow is coming in the next milestone.' : 'Sign in to get started.'}</p>{!account && <button className="primary" onClick={login}>Continue with Google</button>}</div></section>}</main>
+    <footer><span>DEV-HIRE © 2026</span><span>Made for people who care about their work.</span></footer>
+  </div>;
+}
+createRoot(document.getElementById('root')).render(<App/>);

@@ -9,4 +9,4 @@ Base path: `/api`. Request and response bodies use JSON. IDs use MongoDB ObjectI
 - Mutations will require an authenticated session and server-side ownership or role checks. Do not expose draft mutation routes before that foundation exists.
 - Roles: `USER` and `ADMIN` are account roles. HIRER is a capability after a successful job post.
 
-Implemented: `GET /api/health`, `GET /api/jobs?q=`. Authentication and mutation endpoints remain planned.
+Implemented: `GET /api/health`, `GET /api/jobs?q=`, `GET /api/auth/me`, `GET /api/auth/google`, `GET /api/auth/google/callback`, `POST /api/auth/logout`, and `PATCH /api/profile`. Google routes require configured OAuth credentials; profile editing requires a signed-in session.

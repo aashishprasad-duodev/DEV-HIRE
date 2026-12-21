@@ -15,4 +15,4 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 This is an early foundation. Google OAuth, server-side permissions, application workflows, and the admin panel are not complete. The API currently exposes only health and published-job reads. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
-See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone checkboxes remain unchecked until their tasks are complete.
+See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. The foundation milestone is complete; later milestones remain in progress.

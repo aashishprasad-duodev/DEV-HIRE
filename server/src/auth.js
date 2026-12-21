@@ -29,17 +29,8 @@ export function configureAuth(app) {
     clientID: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     callbackURL: callbackUrl, state: true
   }, async (_accessToken, _refreshToken, google, done) => {
-    try {
-      const email = google.emails?.[0]?.value?.toLowerCase();
-      if (!email || google._json?.email_verified !== true) return done(null, false);
-      let user = await User.findOne({ googleSubject: google.id });
-      if (!user) {
-        user = await User.create({ googleSubject: google.id, email, displayName: google.displayName || email, avatarUrl: google.photos?.[0]?.value, accountRole: 'USER' });
-        await Profile.create({ userId: user.id });
-      }
-      if (user.accountStatus !== 'ACTIVE') return done(null, false);
-      done(null, user);
-    } catch (error) { done(error); }
+    try { done(null, await findOrCreateGoogleUser(google)); }
+    catch (error) { done(error); }
   }));
 
   app.get('/api/auth/google', oauthConfigured ? passport.authenticate('google', { scope: ['profile', 'email'] }) : (_req, res) => res.status(503).json({ error: { code: 'OAUTH_NOT_CONFIGURED', message: 'Google sign-in is not configured yet' } }));
@@ -70,6 +61,17 @@ export function configureAuth(app) {
       res.json({ data: profile });
     } catch (error) { next(error); }
   });
+}
+
+export async function findOrCreateGoogleUser(google) {
+  const email = google.emails?.[0]?.value?.toLowerCase();
+  if (!email || google._json?.email_verified !== true || !google.id) return false;
+  let user = await User.findOne({ googleSubject: google.id });
+  if (!user) {
+    user = await User.create({ googleSubject: google.id, email, displayName: google.displayName || email, avatarUrl: google.photos?.[0]?.value, accountRole: 'USER' });
+    await Profile.create({ userId: user.id });
+  }
+  return user.accountStatus === 'ACTIVE' ? user : false;
 }
 
 function publicUser(user) { return { id: user.id, displayName: user.displayName, email: user.email, avatarUrl: user.avatarUrl, accountRole: user.accountRole, isHirer: user.isHirer }; }

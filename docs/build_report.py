@@ -84,10 +84,25 @@ p('The user ID comes from the authenticated session, not from a request body. Th
 doc.add_heading('Frontend and theme', 2)
 p('The profile screen offers Google sign-in when signed out and a profile form when signed in. The theme toggle stores LIGHT or DARK locally; for a signed-in user, it also saves the choice in Profile. Mobile navigation remains visible at narrow widths. When OAuth credentials are absent, the UI says configuration is pending.')
 figure('identity-progress.jpg', 'Figure 2. The profile screen before OAuth credentials are configured.')
+doc.add_heading('Identity rules and automated verification', 2)
+p('I extracted Google account lookup and creation into findOrCreateGoogleUser so it can be tested with MongoDB without requiring a live Google redirect. The function requires a verified email, creates a USER with its Profile on first sign-in, rejects suspended users, and relies on the unique email index to prevent a different Google subject from taking over an account.')
+code("""const email = google.emails?.[0]?.value?.toLowerCase();
+if (!email || google._json?.email_verified !== true || !google.id)
+  return false;
+let user = await User.findOne({ googleSubject: google.id });
+if (!user) {
+  user = await User.create({ googleSubject: google.id, email,
+    displayName: google.displayName || email,
+    accountRole: 'USER' });
+  await Profile.create({ userId: user.id });
+}
+return user.accountStatus === 'ACTIVE' ? user : false;""")
+p('The example above omits only the optional avatar value; see server/src/auth.js for the exact implementation. Four automated tests in server/test/identity.test.js use a temporary local MongoDB database and explicitly create its indexes. They cover first verified sign-in and its single Profile, unverified email refusal, suspended account refusal, and email collision protection. Run npm --prefix server test. All four tests passed locally. GitHub Actions now starts a MongoDB service and runs the same suite after the client build.')
+figure('identity-tests-progress.jpg', 'Figure 3. Current dark-theme profile UI captured during identity test progress.')
 
 doc.add_heading('4. Configuration and remaining verification', 1)
 p('Create a Google OAuth web application and register this exact callback URI: http://localhost:5000/api/auth/google/callback. Place GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, and MONGODB_URI in server/.env. The .env file is ignored by Git. Restart the server, then test sign-in, account creation, session persistence, profile save, and logout in a browser.')
-p('At this report date, no Google client credentials exist in this workspace. Therefore Milestone 2 remains in progress and its two live authentication checkboxes remain unchecked. The theme and responsive shell checkbox is checked. Job posting, applications, and administration are later milestones.')
+p('At this report date, no Google client credentials exist in this workspace. Therefore Milestone 2 remains in progress and its two live authentication checkboxes remain unchecked. The identity test and theme/responsive shell checkboxes are checked. Job posting, applications, and administration are later milestones.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

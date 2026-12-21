@@ -10,7 +10,11 @@ const databaseName = `dev_hire_identity_test_${randomUUID().replaceAll('-', '')}
 const base = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017';
 if (!/^mongodb:\/\/127\.0\.0\.1:27017\/?$/.test(base)) throw new Error('Identity tests require a local MongoDB service');
 
-before(async () => { await mongoose.connect(`${base.replace(/\/$/, '')}/${databaseName}`); });
+before(async () => {
+  await mongoose.connect(`${base.replace(/\/$/, '')}/${databaseName}`);
+  await User.createIndexes();
+  await Profile.createIndexes();
+});
 after(async () => {
   if (mongoose.connection.readyState === 1 && mongoose.connection.name === databaseName) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();

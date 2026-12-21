@@ -4,6 +4,8 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ![Current homepage](homepage-screenshot.jpg)
 
+![Foundation CI passing](foundation-ci.jpg)
+
 ## Local setup
 
 1. Run `npm install`, `npm --prefix client install`, and `npm --prefix server install`.

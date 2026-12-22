@@ -53,6 +53,11 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   async function login(identity) {
     const start = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
     assert.equal(start.status, 302);
+    assert.equal(start.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(start.headers.get('x-frame-options'), 'DENY');
+    assert.equal(start.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(start.headers.get('x-powered-by'), null);
+    assert.equal(start.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
     assert.match(start.headers.get('location'), /^https:\/\/accounts\.google\.com\//);
     const cookie = start.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie, 'OAuth start should establish a session cookie');
@@ -119,6 +124,7 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(admin.me.user.accountRole, 'ADMIN');
   const overviewResponse = await fetch(`${baseUrl}/api/admin/overview`, { headers: { cookie: admin.cookie } });
   assert.equal(overviewResponse.status, 200);
+  assert.equal(overviewResponse.headers.get('cache-control'), 'no-store');
   const moderation = await fetch(`${baseUrl}/api/admin/jobs/${job._id}`, {
     method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'REMOVED', flagged: true })
   });

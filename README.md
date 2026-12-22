@@ -15,7 +15,7 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Quality hardening and deployment remain. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Role authorization and the OAuth-to-admin journey have automated coverage; accessibility/responsive/security/performance checks and deployment readiness remain in progress. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
 ## Google OAuth setup
 
@@ -23,7 +23,7 @@ The local DEV-HIRE Google Cloud project has a web client with `http://localhost:
 
 After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 
-Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, and the OAuth-to-job-to-application-to-admin journey. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
+Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, the OAuth-to-job-to-application-to-admin journey, and API security headers. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 6 quality hardening and Milestone 7 launch remain.
 

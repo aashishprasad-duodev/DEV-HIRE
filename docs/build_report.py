@@ -180,5 +180,10 @@ const moderation = await fetch(`${baseUrl}/api/admin/jobs/${job._id}`, {
 assert.equal(moderation.status, 200);""")
 p('The complete server suite now contains 6 passing tests, including the HTTP journey. The client production build and server/router syntax checks pass. The OAuth test provider is deterministic and local; production Google credentials are not contacted by automated tests.')
 
+doc.add_heading('10. Milestone 6: accessibility, responsive layout, security, and performance', 1)
+p('The page shell now declares English language, viewport sizing, a descriptive title, and page description. Navigation actions are real buttons with current-page state, search fields have accessible names and search landmarks, admin sections expose tab semantics, and visible keyboard focus and reduced-motion preferences are supported. Mobile CSS stacks job cards and filters, keeps navigation scrollable, constrains the applicant panel to the viewport, and adjusts the search and admin controls at 760px and 420px breakpoints. The desktop page was inspected in Chrome; a device-emulated mobile screenshot was not available in this pass.')
+p('The API disables the Express signature and sends nosniff, frame denial, no-referrer, restrictive permissions, and API-only content security policy headers. Authentication and admin responses are no-store, with HSTS enabled only in production. The end-to-end journey test asserts these response headers. Frontend fonts now use the local system stack, avoiding a render-blocking Google Fonts request. The latest client build emitted a 253.36 kB JavaScript bundle (77.32 kB gzip) and 11.92 kB CSS (3.10 kB gzip). No automated WCAG audit or lab performance score has been run, so this records targeted checks rather than a formal accessibility/performance certification.')
+p('The third Quality checklist item is complete for the concrete changes and checks above. Production device testing, a formal accessibility audit, and deployment operations remain for later work.')
+
 doc.save(OUT)
 print(OUT)

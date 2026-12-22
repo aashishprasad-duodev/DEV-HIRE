@@ -15,7 +15,7 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation, identity, job discovery/posting, and application milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The admin panel remains. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Quality hardening and deployment remain. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
 ## Google OAuth setup
 
@@ -25,6 +25,10 @@ After configuration, a first successful Google sign-in creates a USER account an
 
 Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, and email collision protection. Tests use a temporary database and remove it afterward.
 
-See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. The foundation milestone is complete; later milestones remain in progress.
+See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 6 quality hardening and Milestone 7 launch remain.
 
 The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, verification evidence, and remaining work.
+
+## Administrator bootstrap
+
+Set `ADMIN_EMAILS` in `server/.env` to one or more comma-separated, verified Google account email addresses. On Google sign-in, a configured address is assigned the ADMIN account role. Admin APIs enforce that role on the server. Admins can manage other accounts, moderate jobs, resolve reports, and inspect audit records. An administrator cannot change their own role or account status through the panel. Never place admin credentials or secrets in the client.

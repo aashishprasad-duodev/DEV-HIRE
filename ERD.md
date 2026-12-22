@@ -57,6 +57,7 @@ erDiagram
       string[] skills
       date application_deadline
       enum status "DRAFT|PUBLISHED|PAUSED|CLOSED|REMOVED"
+      boolean flagged
       datetime published_at
       datetime created_at
       datetime updated_at

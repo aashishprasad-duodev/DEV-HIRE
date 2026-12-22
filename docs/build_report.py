@@ -146,6 +146,16 @@ await ApplicationStatusHistory.create({
   fromStatus: '', toStatus: 'SUBMITTED'
 });""")
 p('Candidates can view and search applications by job title or location, filter by lifecycle status, and use paginated results. They can withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. New applications notify the job owner, and hirer status changes notify the applicant. Notifications are stored for the recipient, shown in the header panel, and marked read when opened. The application and status notification flows complete Milestone 4.')
+doc.add_heading('7. Milestone 5: administrator workspace', 1)
+p('A separate /admin client route renders an administrator-only dashboard with counts, user search and role/account controls, job moderation, report resolution, and audit history. The server bootstraps verified Google accounts from the ADMIN_EMAILS allowlist and checks the current active accountRole on every /api/admin route. Users receive USER by default; posting a job only sets isHirer. An administrator cannot change their own role or account status from the admin API.')
+code("""export function requireAdmin(req, res, next) {
+  if (!req.user || req.user.accountStatus !== 'ACTIVE')
+    return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
+  if (req.user.accountRole !== 'ADMIN')
+    return res.status(403).json({ error: { code: 'ADMIN_REQUIRED' } });
+  next();
+}""")
+p('User, job, and report changes are recorded in AuditLog with actor, action, entity, and change metadata. Admin list endpoints paginate, and management data is returned only after server-side authorization. The local administrator email must be added to server/.env as ADMIN_EMAILS and sign in again through Google for the ADMIN role to take effect. The Admin milestone checklist is complete; quality hardening remains in Milestone 6.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

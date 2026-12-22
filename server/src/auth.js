@@ -6,6 +6,7 @@ import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { User, Profile } from './models.js';
 
 export const oauthConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+const adminEmails = new Set(String(process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
 const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
 const callbackUrl = process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback';
 
@@ -67,9 +68,12 @@ export async function findOrCreateGoogleUser(google) {
   const email = google.emails?.[0]?.value?.toLowerCase();
   if (!email || google._json?.email_verified !== true || !google.id) return false;
   let user = await User.findOne({ googleSubject: google.id });
+  const isConfiguredAdmin = adminEmails.has(email);
   if (!user) {
-    user = await User.create({ googleSubject: google.id, email, displayName: google.displayName || email, avatarUrl: google.photos?.[0]?.value, accountRole: 'USER' });
+    user = await User.create({ googleSubject: google.id, email, displayName: google.displayName || email, avatarUrl: google.photos?.[0]?.value, accountRole: isConfiguredAdmin ? 'ADMIN' : 'USER' });
     await Profile.create({ userId: user.id });
+  } else if (isConfiguredAdmin && user.accountRole !== 'ADMIN') {
+    user.accountRole = 'ADMIN'; await user.save();
   }
   return user.accountStatus === 'ACTIVE' ? user : false;
 }
@@ -77,5 +81,10 @@ export async function findOrCreateGoogleUser(google) {
 function publicUser(user) { return { id: user.id, displayName: user.displayName, email: user.email, avatarUrl: user.avatarUrl, accountRole: user.accountRole, isHirer: user.isHirer }; }
 export function requireUser(req, res, next) {
   if (!req.user || req.user.accountStatus !== 'ACTIVE') return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Sign in to continue' } });
+  next();
+}
+export function requireAdmin(req, res, next) {
+  if (!req.user || req.user.accountStatus !== 'ACTIVE') return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Sign in to continue' } });
+  if (req.user.accountRole !== 'ADMIN') return res.status(403).json({ error: { code: 'ADMIN_REQUIRED', message: 'Administrator access is required' } });
   next();
 }

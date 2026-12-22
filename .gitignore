@@ -4,3 +4,4 @@ dist/
 .env.*
 !.env.example
 server/uploads/
+server/server-runtime*.log

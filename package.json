@@ -1,6 +1,6 @@
 {
   "name": "dev-hire",
   "private": true,
-  "scripts": {"dev": "concurrently \"npm run server\" \"npm run client\"", "server": "npm --prefix server run dev", "client": "npm --prefix client run dev", "build": "npm --prefix client run build"},
+  "scripts": {"dev": "concurrently \"npm run server\" \"npm run client\"", "server": "npm --prefix server run dev", "client": "npm --prefix client run dev", "build": "npm --prefix client run build", "vercel-build": "npm ci --prefix server && npm ci --prefix client && npm run build"},
   "devDependencies": {"concurrently": "^9.1.2"}
 }

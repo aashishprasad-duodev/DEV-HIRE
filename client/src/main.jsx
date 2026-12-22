@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Search, BriefcaseBusiness, Moon, Sun, ArrowUpRight, UserRound, LogOut, Bell } from 'lucide-react';
 import './styles.css';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:5000');
 const demoJobs = [
   { _id: 'demo-1', title: 'Frontend Engineer', location: 'Remote · India', workplace: 'REMOTE', skills: ['React', 'TypeScript'], description: 'Build thoughtful interfaces for product teams.' },
   { _id: 'demo-2', title: 'Node.js Developer', location: 'Pune, India', workplace: 'ONSITE', skills: ['Node.js', 'MongoDB'], description: 'Build dependable APIs and services.' }

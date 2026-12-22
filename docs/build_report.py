@@ -197,5 +197,9 @@ code("""app.get('/api/health/ready', (_req, res) => {
 p('docs/OPERATIONS.md documents Node 22 deployment, secret and OAuth configuration, HTTPS and CORS, health checks, log-drain alerts, backup retention, restore drills, smoke checks, and rollback. It includes mongodump/mongorestore examples for local operations and recommends managed encrypted snapshots and point-in-time recovery in production. The repository does not claim that a hosting vendor, backup schedule, or alert destination has already been provisioned; those account-level launch tasks remain in Milestone 7.')
 p('The final Quality checkbox is checked. Operational notes are also linked from README.md.')
 
+doc.add_heading('12. Milestone 7: Vercel staging preparation', 1)
+p('I prepared a Vercel serverless entry point that connects to MongoDB before routing API requests, reuses a warm connection, and returns a safe 503 response if MongoDB is unavailable. vercel.json routes /api requests to the Node.js 22 function and the remaining paths to the Vite single-page app. Production client requests use the same-origin API path. The Vercel runbook now lists the root project settings, build command, and environment variable names without recording secret values.')
+p('The local six-test server suite, client production build, API adapter syntax check, and Git whitespace check passed. No Vercel staging deployment has been created or verified: the repository changes are not pushed because this environment cannot currently connect to GitHub, and Vercel does not yet list a DEV-HIRE project. Vercel environment variables and Google OAuth callback settings still need to be configured against the final project domain before deployment.')
+
 doc.save(OUT)
 print(OUT)

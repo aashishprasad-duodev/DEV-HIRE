@@ -12,6 +12,12 @@ This runbook covers the current Express and MongoDB application. Production host
 6. Configure the platform health check to call `/api/health/ready` and use `/api/health/live` for process liveness. Keep the previous release artifact available until smoke checks pass.
 7. Sign in with an approved test account. Verify job search, profile session, application status, and an admin-only route with both authorized and ordinary accounts. Review the smoke-test steps in the deployment checklist before public release.
 
+### Vercel project settings
+
+The repository includes `vercel.json` and `api/index.js` for Vercel's Node.js 22 function runtime. Create a project from the DEV-HIRE Git repository with the repository root as the project root, no framework preset, build command `npm run vercel-build`, and output directory `client/dist`. The build script installs the locked server and client dependencies before creating the Vite output. The API function keeps a warm MongoDB connection and returns a generic 503 when the database is unavailable.
+
+Configure these Vercel environment variables for Preview and Production as appropriate: `NODE_ENV=production`, `MONGODB_URI`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, and `ADMIN_EMAILS`. Mark database URI, Google client secret, and session secret as encrypted secrets. Use separate MongoDB databases and OAuth clients for Preview and Production, and keep any privileged administrator emails out of shared previews. The client uses same-origin `/api` requests in production, so no public API URL variable is needed. `CLIENT_URL` and `GOOGLE_CALLBACK_URL` must use the actual deployed origin; complete this after Vercel gives the project its domain. Add that callback URI to Google OAuth settings. Do not deploy until these values and OAuth origins are verified.
+
 ## Logs and error monitoring
 
 The API writes one JSON record per request to stdout/stderr, including a generated `requestId`, method, URL path without query parameters, status, and duration. Unhandled request errors include the request ID and error summary; stack traces are emitted only outside production. Responses include `X-Request-Id`, which support can use to find the matching host log. Do not log request bodies, OAuth query strings, cookies, or secrets.

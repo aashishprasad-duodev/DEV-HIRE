@@ -110,6 +110,19 @@ SESSION_SECRET=<long random value>""")
 p('The actual values are in the ignored local server/.env file. After the server restarted, /api/auth/me reported oauthConfigured true. In Chrome, Google sign-in returned to DEV-HIRE, created a USER account and Profile, and preserved the session after a page reload. A Bio edit saved and appeared after another reload; I then cleared the test Bio. Logout returned the UI to its signed-out state. No OAuth secret is in this report or the Git repository.')
 figure('oauth-profile-saved.jpg', 'Figure 4. Profile form during the successful local OAuth and profile-save check; account email is outside the screenshot.')
 p('All four identity checkboxes in milestones.html are checked. Job posting, applications, and administration are later milestones. Production Google publishing and deployment require separate release work.')
+
+doc.add_heading('5. Milestone 3: job discovery and hirer posting', 1)
+p('The homepage searches published jobs by title and location. Signed-in users can create drafts or publish a job, edit their own job fields, publish or pause, close, and delete drafts. The API derives ownership from the signed-in session. It does not accept hirerId from the browser. After the first successful job creation, the server sets the user isHirer capability while preserving USER as the account role.')
+doc.add_heading('Example: create a job for the signed-in owner', 2)
+code("""const input = jobInput(req.body);
+const data = await Job.create({
+  ...input, hirerId: req.user.id, status,
+  ...(status === 'PUBLISHED' ? { publishedAt: new Date() } : {})
+});
+await User.updateOne({ _id: req.user.id }, { isHirer: true });
+res.status(201).json({ data });""")
+p('Job input is allowlisted and validated. The owner list filters by the session user. A delete request succeeds only for a draft; published posts are closed to preserve history. The frontend production build passed after this slice. Advanced filters, pagination, job detail, and application submission remain to do.')
+p('The Milestone 3 checklist records the implemented homepage/search foundation and owner posting/status actions. The milestone remains in progress because advanced discovery and candidate job details are not complete.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

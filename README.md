@@ -15,7 +15,7 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation and identity milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Job/application workflows and the admin panel are not complete. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation and identity milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Milestone 3 now includes public search and authenticated owner job create/edit/publish/pause/close plus draft deletion. Applications, advanced filters/pagination, and the admin panel remain future work. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
 ## Google OAuth setup
 

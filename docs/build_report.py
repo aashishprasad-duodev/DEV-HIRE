@@ -50,7 +50,7 @@ p('DEV-HIRE is a MERN job portal for candidates, people posting jobs, and admini
 p('The account role is USER by default. HIRER is a capability after a user posts a job. ADMIN is a separate role assigned outside the public sign-in flow. The job and application workflows remain future milestones.')
 
 doc.add_heading('2. Milestone 1: foundation', 1)
-p('I created the MERN projects, a GitHub Actions build workflow, and seven MongoDB models: User, Profile, Job, Application, ApplicationStatusHistory, Report, and AuditLog. The setup script creates collections and indexes. The seed script inserts two local demonstration jobs under a demonstration hirer account; it is disabled in production.')
+p('I created the MERN projects, a GitHub Actions build workflow, and eight MongoDB models: User, Profile, Job, Application, ApplicationStatusHistory, Notification, Report, and AuditLog. The setup script creates collections and indexes. The seed script inserts two local demonstration jobs under a demonstration hirer account; it is disabled in production.')
 doc.add_heading('Example: prevent duplicate applications', 2)
 code("""const application = new mongoose.Schema({
   jobId: ref('Job'), applicantId: ref('User'),
@@ -145,7 +145,7 @@ await ApplicationStatusHistory.create({
   applicationId: data.id, changedBy: req.user.id,
   fromStatus: '', toStatus: 'SUBMITTED'
 });""")
-p('Candidates can view and search applications by job title or location, filter by lifecycle status, and use paginated results. They can withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. The application submission form, candidate status page, and hirer applicant status controls are present. Notification hooks remain open, so Milestone 4 is in progress.')
+p('Candidates can view and search applications by job title or location, filter by lifecycle status, and use paginated results. They can withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. New applications notify the job owner, and hirer status changes notify the applicant. Notifications are stored for the recipient, shown in the header panel, and marked read when opened. The application and status notification flows complete Milestone 4.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

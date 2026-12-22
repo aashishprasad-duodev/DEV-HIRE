@@ -11,9 +11,11 @@ erDiagram
     USERS ||--o{ APPLICATIONS : submits
     USERS ||--o{ REPORTS : creates
     USERS ||--o{ AUDIT_LOGS : performs
+    USERS ||--o{ NOTIFICATIONS : receives
     JOBS ||--o{ APPLICATIONS : receives
     JOBS ||--o{ REPORTS : is_reported
     APPLICATIONS ||--o{ APPLICATION_STATUS_HISTORY : changes
+    APPLICATIONS ||--o{ NOTIFICATIONS : concerns
     USERS ||--o{ APPLICATION_STATUS_HISTORY : changes
 
     USERS {
@@ -100,6 +102,17 @@ erDiagram
       string entity_type
       uuid entity_id
       json metadata
+      datetime created_at
+    }
+
+    NOTIFICATIONS {
+      uuid id PK
+      uuid recipient_id FK
+      uuid application_id FK
+      enum type "APPLICATION_SUBMITTED|APPLICATION_STATUS_CHANGED"
+      string title
+      string message
+      datetime read_at
       datetime created_at
     }
 ```

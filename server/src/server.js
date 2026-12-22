@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
-import { Application, ApplicationStatusHistory, Job, Profile, User } from './models.js';
+import { Application, ApplicationStatusHistory, Job, Notification, Profile, User } from './models.js';
 import { configureAuth, requireUser } from './auth.js';
 
 const app = express();
@@ -62,6 +62,23 @@ app.get('/api/applications/mine', requireUser, async (req, res, next) => {
     res.json({ data, count, page, limit, pages: Math.ceil(count / limit) });
   } catch (error) { next(error); }
 });
+app.get('/api/notifications/mine', requireUser, async (req, res, next) => {
+  try {
+    const limit = Math.min(20, Math.max(1, Number.parseInt(req.query.limit || '10', 10) || 10));
+    const [data, unreadCount] = await Promise.all([
+      Notification.find({ recipientId: req.user.id }).sort({ createdAt: -1 }).limit(limit).populate({ path: 'applicationId', select: 'jobId', populate: { path: 'jobId', select: 'title' } }).lean(),
+      Notification.countDocuments({ recipientId: req.user.id, readAt: null })
+    ]);
+    res.json({ data, unreadCount });
+  } catch (error) { next(error); }
+});
+app.patch('/api/notifications/:id/read', requireUser, async (req, res, next) => {
+  try {
+    const data = await Notification.findOneAndUpdate({ _id: req.params.id, recipientId: req.user.id, readAt: null }, { $set: { readAt: new Date() } }, { new: true }).lean();
+    if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unread notification not found' } });
+    res.json({ data });
+  } catch (error) { next(error); }
+});
 app.post('/api/jobs/:id/applications', requireUser, async (req, res, next) => {
   try {
     const job = await Job.findOne({ _id: req.params.id, status: 'PUBLISHED' });
@@ -76,6 +93,7 @@ app.post('/api/jobs/:id/applications', requireUser, async (req, res, next) => {
     if (!resumeUrl) return res.status(400).json({ error: { code: 'RESUME_REQUIRED', message: 'Add a resume URL to your profile or application' } });
     const data = await Application.create({ jobId: job.id, applicantId: req.user.id, resumeUrl, coverNote });
     await ApplicationStatusHistory.create({ applicationId: data.id, changedBy: req.user.id, fromStatus: '', toStatus: 'SUBMITTED', note: 'Application submitted' });
+    await Notification.create({ recipientId: job.hirerId, applicationId: data.id, type: 'APPLICATION_SUBMITTED', title: 'New application', message: `${req.user.displayName || 'A candidate'} applied for ${job.title}.` });
     res.status(201).json({ data });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ error: { code: 'ALREADY_APPLIED', message: 'You have already applied to this job' } });
@@ -95,6 +113,7 @@ app.patch('/api/applications/:id/status', requireUser, async (req, res, next) =>
     const fromStatus = application.status;
     application.status = nextStatus; await application.save();
     await ApplicationStatusHistory.create({ applicationId: application.id, changedBy: req.user.id, fromStatus, toStatus: nextStatus, note: String(req.body.note || '').slice(0, 500) });
+    if (isOwner) await Notification.create({ recipientId: application.applicantId, applicationId: application.id, type: 'APPLICATION_STATUS_CHANGED', title: 'Application update', message: `Your application for ${application.jobId.title} is now ${nextStatus.toLowerCase().replace('_', ' ')}.` });
     res.json({ data: application });
   } catch (error) { next(error); }
 });

@@ -158,5 +158,16 @@ code("""export function requireAdmin(req, res, next) {
 p('User, job, and report changes are recorded in AuditLog with actor, action, entity, and change metadata. Admin list endpoints paginate, and management data is returned only after server-side authorization. The local administrator email must be added to server/.env as ADMIN_EMAILS and sign in again through Google for the ADMIN role to take effect. The Admin milestone checklist is complete; quality hardening remains in Milestone 6.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
+doc.add_heading('8. Milestone 6: authorization quality', 1)
+p('The admin routes are mounted in a separately testable Express router while retaining the production requireAdmin middleware. A direct HTTP integration test exercises all eight admin read and mutation endpoints. Anonymous and suspended accounts receive 401; active applicants and hirers receive 403 before database-backed handlers run. This proves that setting isHirer does not grant administrator access. GitHub Actions now syntax-checks the router and runs the authorization test with the identity suite.')
+code("""for (const [method, path] of protectedRequests) {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'x-test-account': 'USER:ACTIVE:true' }
+  });
+  assert.equal(response.status, 403);
+}""")
+p('Verification completed locally: server test suite passed (5 tests), both server and router syntax checks passed. The first quality task is complete; end-to-end journeys and the remaining hardening tasks are still open.')
+
 doc.save(OUT)
 print(OUT)

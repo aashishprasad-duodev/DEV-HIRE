@@ -22,6 +22,7 @@ jobs:
       - run: npm run build
       - run: node --check server/src/server.js
       - run: node --check server/src/auth.js
+      - run: node --check server/src/admin-router.js
       - run: node --check server/src/models.js
       - run: node --check server/src/setup-db.js
       - run: node --check server/src/seed.js

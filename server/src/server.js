@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
-import { Job, User } from './models.js';
+import { Application, ApplicationStatusHistory, Job, Profile, User } from './models.js';
 import { configureAuth, requireUser } from './auth.js';
 
 const app = express();
@@ -37,6 +37,69 @@ app.get('/api/jobs', async (req, res, next) => {
     }
     const [data, count] = await Promise.all([Job.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Job.countDocuments(filter)]);
     res.json({ data, count, page, limit, pages: Math.ceil(count / limit) });
+  } catch (error) { next(error); }
+});
+app.get('/api/jobs/:id', async (req, res, next) => {
+  try {
+    const data = await Job.findOne({ _id: req.params.id, status: 'PUBLISHED' }).populate('hirerId', 'displayName avatarUrl isHirer').lean();
+    if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Published job not found' } });
+    res.json({ data });
+  } catch (error) { next(error); }
+});
+app.get('/api/applications/mine', requireUser, async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    const page = Math.max(1, Number.parseInt(req.query.page || '1', 10) || 1);
+    const limit = Math.min(20, Math.max(1, Number.parseInt(req.query.limit || '10', 10) || 10));
+    const query = { applicantId: req.user.id };
+    if (req.query.status && ['SUBMITTED','REVIEWING','SHORTLISTED','REJECTED','HIRED','WITHDRAWN'].includes(String(req.query.status).toUpperCase())) query.status = String(req.query.status).toUpperCase();
+    const [data, count] = await Promise.all([Application.find(query).sort({ appliedAt: -1 }).skip((page - 1) * limit).limit(limit).populate({ path: 'jobId', select: 'title location workplace employmentType status hirerId', populate: { path: 'hirerId', select: 'displayName' } }).lean(), Application.countDocuments(query)]);
+    const matching = q ? data.filter(item => `${item.jobId?.title || ''} ${item.jobId?.location || ''} ${item.jobId?.hirerId?.displayName || ''}`.toLowerCase().includes(q.toLowerCase())) : data;
+    res.json({ data: matching, count: q ? matching.length : count, page, limit, pages: Math.ceil((q ? matching.length : count) / limit) });
+  } catch (error) { next(error); }
+});
+app.post('/api/jobs/:id/applications', requireUser, async (req, res, next) => {
+  try {
+    const job = await Job.findOne({ _id: req.params.id, status: 'PUBLISHED' });
+    if (!job) return res.status(404).json({ error: { code: 'JOB_UNAVAILABLE', message: 'This job is not accepting applications' } });
+    if (String(job.hirerId) === String(req.user.id)) return res.status(400).json({ error: { code: 'OWN_JOB', message: 'You cannot apply to your own job' } });
+    if (job.applicationDeadline && job.applicationDeadline < new Date()) return res.status(409).json({ error: { code: 'DEADLINE_PASSED', message: 'The application deadline has passed' } });
+    const coverNote = String(req.body.coverNote || '').trim();
+    const profile = await Profile.findOne({ userId: req.user.id }).lean();
+    const resumeUrl = String(req.body.resumeUrl || profile?.resumeUrl || '').trim();
+    if (resumeUrl.length > 2048 || (resumeUrl && !/^https?:\/\//i.test(resumeUrl))) return res.status(400).json({ error: { code: 'INVALID_RESUME', message: 'Resume must be a valid HTTP(S) URL' } });
+    if (coverNote.length > 4000) return res.status(400).json({ error: { code: 'INVALID_COVER_NOTE', message: 'Cover note must be 4,000 characters or fewer' } });
+    if (!resumeUrl) return res.status(400).json({ error: { code: 'RESUME_REQUIRED', message: 'Add a resume URL to your profile or application' } });
+    const data = await Application.create({ jobId: job.id, applicantId: req.user.id, resumeUrl, coverNote });
+    await ApplicationStatusHistory.create({ applicationId: data.id, changedBy: req.user.id, fromStatus: '', toStatus: 'SUBMITTED', note: 'Application submitted' });
+    res.status(201).json({ data });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ error: { code: 'ALREADY_APPLIED', message: 'You have already applied to this job' } });
+    next(error);
+  }
+});
+app.patch('/api/applications/:id/status', requireUser, async (req, res, next) => {
+  try {
+    const application = await Application.findById(req.params.id).populate('jobId');
+    if (!application) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Application not found' } });
+    const isOwner = String(application.jobId.hirerId) === String(req.user.id);
+    const isApplicant = String(application.applicantId) === String(req.user.id);
+    const nextStatus = String(req.body.status || '').toUpperCase();
+    const applicantAllowed = isApplicant && ['WITHDRAWN'].includes(nextStatus) && ['SUBMITTED','REVIEWING'].includes(application.status);
+    const hirerAllowed = isOwner && ['REVIEWING','SHORTLISTED','REJECTED','HIRED'].includes(nextStatus) && ['SUBMITTED','REVIEWING','SHORTLISTED'].includes(application.status);
+    if (!applicantAllowed && !hirerAllowed) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You cannot make this application status change' } });
+    const fromStatus = application.status;
+    application.status = nextStatus; await application.save();
+    await ApplicationStatusHistory.create({ applicationId: application.id, changedBy: req.user.id, fromStatus, toStatus: nextStatus, note: String(req.body.note || '').slice(0, 500) });
+    res.json({ data: application });
+  } catch (error) { next(error); }
+});
+app.get('/api/jobs/:id/applications', requireUser, async (req, res, next) => {
+  try {
+    const job = await Job.findById(req.params.id).select('hirerId').lean();
+    if (!job || String(job.hirerId) !== String(req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+    const data = await Application.find({ jobId: req.params.id }).sort({ appliedAt: -1 }).populate('applicantId', 'displayName email avatarUrl').lean();
+    res.json({ data, count: data.length });
   } catch (error) { next(error); }
 });
 const jobFields = ['title', 'description', 'location', 'workplace', 'employmentType', 'salaryMin', 'salaryMax', 'currency', 'experienceYears', 'skills', 'applicationDeadline'];

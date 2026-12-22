@@ -15,7 +15,7 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation and identity milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Milestone 3 includes public search with location, workplace, employment, salary, experience, date filters and pagination, plus authenticated owner job create/edit/publish/pause/close and draft deletion. Applications, job detail, and admin panel remain future work. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation, identity, and job discovery/posting milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications are now implemented, including resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, and status history. The dedicated Applied Job Status search/filter work and the admin panel remain. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
 ## Google OAuth setup
 
@@ -27,4 +27,4 @@ Run `npm --prefix server test` against a local MongoDB service to check account 
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. The foundation milestone is complete; later milestones remain in progress.
 
-The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, test evidence, and remaining OAuth verification.
+The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, verification evidence, and remaining work.

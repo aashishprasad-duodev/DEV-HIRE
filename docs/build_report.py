@@ -132,9 +132,20 @@ const [data, count] = await Promise.all([
 ]);
 res.json({ data, count, page, limit,
   pages: Math.ceil(count / limit) });""")
-p('The client production build and server syntax check passed after this update. GitHub Actions also builds the client and runs the identity database suite. The local browser and API session were unavailable for authenticated create/edit testing in this session, so the hirer interaction is not claimed as newly verified here. Job detail and application submission remain to do.')
+p('The client production build and server syntax check passed after this update. GitHub Actions also builds the client and runs the identity database suite. Job details now show published role information and an apply form. Job discovery and posting tasks are complete; candidate applications are tracked in Milestone 4.')
 figure('job-discovery-filters.jpg', 'Figure 5. Job discovery with location and workplace filters, salary and experience limits, posted date, and paginated results.')
-p('The Milestone 3 checklist records the filters and pagination as implemented. The milestone remains in progress because candidate job detail is not complete.')
+p('The Milestone 3 checklist is complete. Job detail and application submission remain to do.')
+doc.add_heading('6. Milestone 4: applications', 1)
+p('Candidates submit a resume URL and optional cover note from the published job detail page. The resume can default from the candidate profile. The API rejects closed or expired jobs, self applications, malformed resume URLs, oversized cover notes, and duplicates. A unique index on jobId and applicantId protects the duplicate rule at the database layer.')
+code("""const data = await Application.create({
+  jobId: job.id, applicantId: req.user.id,
+  resumeUrl, coverNote
+});
+await ApplicationStatusHistory.create({
+  applicationId: data.id, changedBy: req.user.id,
+  fromStatus: '', toStatus: 'SUBMITTED'
+});""")
+p('Candidates can view their applications and withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. The application submission form and hirer applicant status controls are present. The dedicated Applied Job Status search/filter experience and notification hooks remain open, so Milestone 4 is in progress.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

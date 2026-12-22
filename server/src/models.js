@@ -6,6 +6,8 @@ const job = new mongoose.Schema({ hirerId: ref('User'), title: { type: String, r
 job.index({ status: 1, createdAt: -1 }); job.index({ hirerId: 1, createdAt: -1 });
 const application = new mongoose.Schema({ jobId: ref('Job'), applicantId: ref('User'), resumeUrl: String, coverNote: String, status: { type: String, enum: ['SUBMITTED','REVIEWING','SHORTLISTED','REJECTED','HIRED','WITHDRAWN'], default: 'SUBMITTED' }, appliedAt: { type: Date, default: Date.now } }, { timestamps: true });
 application.index({ jobId: 1, applicantId: 1 }, { unique: true });
+application.index({ applicantId: 1, appliedAt: -1 });
+application.index({ jobId: 1, appliedAt: -1 });
 const history = new mongoose.Schema({ applicationId: ref('Application'), changedBy: ref('User'), fromStatus: String, toStatus: String, note: String }, { timestamps: { createdAt: true, updatedAt: false } });
 const report = new mongoose.Schema({ reporterId: ref('User'), jobId: ref('Job'), reason: String, details: String, status: { type: String, enum: ['OPEN','REVIEWING','RESOLVED','DISMISSED'], default: 'OPEN' }, resolvedBy: ref('User'), resolvedAt: Date }, { timestamps: true });
 const audit = new mongoose.Schema({ actorId: ref('User'), action: String, entityType: String, entityId: mongoose.Schema.Types.ObjectId, metadata: mongoose.Schema.Types.Mixed }, { timestamps: { createdAt: true, updatedAt: false } });

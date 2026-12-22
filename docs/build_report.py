@@ -243,7 +243,7 @@ p('The detailed release state is in milestones.html. The current deployment and 
 
 doc.add_heading('15. Duplicate job posting guard and edge-case audit', 1)
 p('A hirer can now have only one active post with the same normalized title, description, location, workplace, and employment type. Draft, published, and paused jobs reserve that identity. Closing or removing a job, or deleting a draft, releases it. Salary, currency, experience, and skills remain editable without allowing a duplicate post. Different hirers may publish the same details.')
-p('The server normalizes whitespace, case, and Unicode before hashing the job identity. A partial unique MongoDB index on hirerId and duplicateKey makes concurrent requests safe. The API also searches older jobs that do not have a duplicate key yet, so the new rule applies immediately without rewriting or deleting old records.')
+p('The server normalizes whitespace, case, and Unicode before hashing the job identity. A partial unique MongoDB index on hirerId and duplicateKey makes concurrent requests safe. The API also searches older jobs that do not have a duplicate key yet, so the new rule applies immediately without rewriting or deleting old records. The local demo seeder uses the same key and updates its existing seeded post when run again.')
 code("""export function duplicateJobKey(job) {
   const identity = [
     canonicalText(job.title),

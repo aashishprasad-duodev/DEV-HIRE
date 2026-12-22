@@ -30,7 +30,7 @@ All 50 cases below passed in the isolated MongoDB journey test (`npm --prefix se
 - [x] **16.** Same hirer changes the workplace — accepted as a distinct post.
 - [x] **17.** Same hirer changes the employment type — accepted as a distinct post.
 - [x] **18.** Same hirer materially changes the description — accepted as a distinct post.
-- [x] **19.** A pre-existing active job without a stored key — still blocks a matching new post.
+- [x] **19.** Legacy jobs still block duplicates; repeat demo seeding updates one keyed post and that seed blocks matching API creates.
 - [x] **20.** Two simultaneous identical create requests — exactly one succeeds; the other returns 409.
 
 ### Editing and job lifecycle
@@ -75,6 +75,7 @@ All 50 cases below passed in the isolated MongoDB journey test (`npm --prefix se
 - `server/src/models.js` stores a hidden duplicate key and declares the unique per-hirer partial index.
 - `server/src/server.js` enforces the rule for hirer create/update operations and ensures the index exists after database connection.
 - `server/src/admin-router.js` applies the same rule to admin status changes.
+- `server/src/seed-jobs.js` keeps demo seeding idempotent and applies the same key.
 
 ## Limits
 

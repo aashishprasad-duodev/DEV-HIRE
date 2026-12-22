@@ -12,6 +12,7 @@ process.env.ADMIN_EMAILS = 'admin@journey-test.example';
 process.env.CLIENT_URL = 'http://localhost:5173';
 
 const { connectDatabase, createApp } = await import('../src/server.js');
+const { upsertDemoJobs } = await import('../src/seed-jobs.js');
 const { findOrCreateGoogleUser } = await import('../src/auth.js');
 const { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } = await import('../src/models.js');
 
@@ -185,6 +186,13 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const legacyCollision = await request('POST', '/api/jobs', hirer.cookie, legacyPayload);
   assert.equal(legacyCollision.status, 409, 'legacy posts without duplicate keys still block duplicate creation');
   await legacyJob.deleteOne();
+
+  const seededPayload = { title: 'Repeatable demo seed guard', description: 'Seeded active post', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', skills: ['Node.js'] };
+  await upsertDemoJobs(hirer.me.user.id, [seededPayload]);
+  await upsertDemoJobs(hirer.me.user.id, [seededPayload]);
+  assert.equal(await Job.countDocuments({ hirerId: hirer.me.user.id, title: seededPayload.title }), 1, 're-running demo seeding updates one post');
+  assert.equal((await request('POST', '/api/jobs', hirer.cookie, seededPayload)).status, 409, 'seeded posts also block matching API creates');
+  await Job.deleteMany({ hirerId: hirer.me.user.id, title: seededPayload.title });
 
   const racePayload = { title: 'Concurrent duplicate guard', description: 'Racing requests', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' };
   const raceResults = await Promise.all([

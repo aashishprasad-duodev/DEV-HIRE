@@ -53,9 +53,13 @@ app.get('/api/applications/mine', requireUser, async (req, res, next) => {
     const limit = Math.min(20, Math.max(1, Number.parseInt(req.query.limit || '10', 10) || 10));
     const query = { applicantId: req.user.id };
     if (req.query.status && ['SUBMITTED','REVIEWING','SHORTLISTED','REJECTED','HIRED','WITHDRAWN'].includes(String(req.query.status).toUpperCase())) query.status = String(req.query.status).toUpperCase();
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingJobs = await Job.find({ $or: [{ title: new RegExp(escaped, 'i') }, { location: new RegExp(escaped, 'i') }] }).distinct('_id');
+      query.jobId = { $in: matchingJobs };
+    }
     const [data, count] = await Promise.all([Application.find(query).sort({ appliedAt: -1 }).skip((page - 1) * limit).limit(limit).populate({ path: 'jobId', select: 'title location workplace employmentType status hirerId', populate: { path: 'hirerId', select: 'displayName' } }).lean(), Application.countDocuments(query)]);
-    const matching = q ? data.filter(item => `${item.jobId?.title || ''} ${item.jobId?.location || ''} ${item.jobId?.hirerId?.displayName || ''}`.toLowerCase().includes(q.toLowerCase())) : data;
-    res.json({ data: matching, count: q ? matching.length : count, page, limit, pages: Math.ceil((q ? matching.length : count) / limit) });
+    res.json({ data, count, page, limit, pages: Math.ceil(count / limit) });
   } catch (error) { next(error); }
 });
 app.post('/api/jobs/:id/applications', requireUser, async (req, res, next) => {

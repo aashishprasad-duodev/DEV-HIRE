@@ -7,6 +7,7 @@ job.index({ status: 1, createdAt: -1 }); job.index({ hirerId: 1, createdAt: -1 }
 const application = new mongoose.Schema({ jobId: ref('Job'), applicantId: ref('User'), resumeUrl: String, coverNote: String, status: { type: String, enum: ['SUBMITTED','REVIEWING','SHORTLISTED','REJECTED','HIRED','WITHDRAWN'], default: 'SUBMITTED' }, appliedAt: { type: Date, default: Date.now } }, { timestamps: true });
 application.index({ jobId: 1, applicantId: 1 }, { unique: true });
 application.index({ applicantId: 1, appliedAt: -1 });
+application.index({ applicantId: 1, status: 1, appliedAt: -1 });
 application.index({ jobId: 1, appliedAt: -1 });
 const history = new mongoose.Schema({ applicationId: ref('Application'), changedBy: ref('User'), fromStatus: String, toStatus: String, note: String }, { timestamps: { createdAt: true, updatedAt: false } });
 const report = new mongoose.Schema({ reporterId: ref('User'), jobId: ref('Job'), reason: String, details: String, status: { type: String, enum: ['OPEN','REVIEWING','RESOLVED','DISMISSED'], default: 'OPEN' }, resolvedBy: ref('User'), resolvedAt: Date }, { timestamps: true });

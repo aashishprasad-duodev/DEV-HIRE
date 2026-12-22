@@ -145,7 +145,7 @@ await ApplicationStatusHistory.create({
   applicationId: data.id, changedBy: req.user.id,
   fromStatus: '', toStatus: 'SUBMITTED'
 });""")
-p('Candidates can view their applications and withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. The application submission form and hirer applicant status controls are present. The dedicated Applied Job Status search/filter experience and notification hooks remain open, so Milestone 4 is in progress.')
+p('Candidates can view and search applications by job title or location, filter by lifecycle status, and use paginated results. They can withdraw while the status is SUBMITTED or REVIEWING. A job owner can review applicants and advance eligible applications to REVIEWING, SHORTLISTED, REJECTED, or HIRED. The API checks ownership on every applicant read and status change, and stores each transition in ApplicationStatusHistory. The application submission form, candidate status page, and hirer applicant status controls are present. Notification hooks remain open, so Milestone 4 is in progress.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

@@ -42,8 +42,8 @@ def figure(path, caption):
     cap.paragraph_format.keep_with_previous = True
 
 doc.add_paragraph('DEV-HIRE Implementation Report', 'Title')
-p('Foundation completed; identity work in progress. Updated 21 December 2026.')
-p('This report explains the implementation in the repository. It distinguishes working code from the Google sign-in flow that still needs a configured OAuth client and a live callback test.')
+p('Foundation and identity milestones completed. Updated 22 December 2026.')
+p('This report explains the implementation in the repository and records the local live Google sign-in verification. The OAuth client secret is kept only in the ignored local server/.env file.')
 
 doc.add_heading('1. Product and project structure', 1)
 p('DEV-HIRE is a MERN job portal for candidates, people posting jobs, and administrators. PRD.md states the workflows; ERD.md records the logical data relationships; API.md defines response conventions; milestones.html tracks completion. The React client is in client/, and the Express API and MongoDB code are in server/.')
@@ -100,9 +100,16 @@ return user.accountStatus === 'ACTIVE' ? user : false;""")
 p('The example above omits only the optional avatar value; see server/src/auth.js for the exact implementation. Four automated tests in server/test/identity.test.js use a temporary local MongoDB database and explicitly create its indexes. They cover first verified sign-in and its single Profile, unverified email refusal, suspended account refusal, and email collision protection. Run npm --prefix server test. All four tests passed locally. GitHub Actions now starts a MongoDB service and runs the same suite after the client build.')
 figure('identity-tests-progress.jpg', 'Figure 3. Current dark-theme profile UI captured during identity test progress.')
 
-doc.add_heading('4. Configuration and remaining verification', 1)
-p('Create a Google OAuth web application and register this exact callback URI: http://localhost:5000/api/auth/google/callback. Place GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, and MONGODB_URI in server/.env. The .env file is ignored by Git. Restart the server, then test sign-in, account creation, session persistence, profile save, and logout in a browser.')
-p('At this report date, no Google client credentials exist in this workspace. Therefore Milestone 2 remains in progress and its two live authentication checkboxes remain unchecked. The identity test and theme/responsive shell checkboxes are checked. Job posting, applications, and administration are later milestones.')
+doc.add_heading('4. OAuth configuration and live verification', 1)
+p('I created a separate DEV-HIRE Google Cloud project and an External testing OAuth consent configuration. The local web client uses the exact callback URI http://localhost:5000/api/auth/google/callback. The owner account is a test user. Only configured test users can sign in while Google publishing status remains Testing.')
+code("""# server/.env (illustrative placeholders; never commit real values)
+GOOGLE_CLIENT_ID=<Google web client ID>
+GOOGLE_CLIENT_SECRET=<Google web client secret>
+GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
+SESSION_SECRET=<long random value>""")
+p('The actual values are in the ignored local server/.env file. After the server restarted, /api/auth/me reported oauthConfigured true. In Chrome, Google sign-in returned to DEV-HIRE, created a USER account and Profile, and preserved the session after a page reload. A Bio edit saved and appeared after another reload; I then cleared the test Bio. Logout returned the UI to its signed-out state. No OAuth secret is in this report or the Git repository.')
+figure('oauth-profile-saved.jpg', 'Figure 4. Profile form during the successful local OAuth and profile-save check; account email is outside the screenshot.')
+p('All four identity checkboxes in milestones.html are checked. Job posting, applications, and administration are later milestones. Production Google publishing and deployment require separate release work.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

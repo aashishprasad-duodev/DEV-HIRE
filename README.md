@@ -15,11 +15,11 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation milestone is complete and identity work is in progress. Google OAuth needs client credentials and a live callback test. Job/application workflows and the admin panel are not complete. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation and identity milestones are complete. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Job/application workflows and the admin panel are not complete. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
 
 ## Google OAuth setup
 
-Create a Google OAuth web client and add `http://localhost:5000/api/auth/google/callback` as an authorized redirect URI. Put its client ID and secret in `server/.env`; set a long random `SESSION_SECRET`. The server stores sessions in MongoDB. Restart the server after setting environment values. Without credentials, the UI clearly shows that sign-in is pending configuration.
+The local DEV-HIRE Google Cloud project has a web client with `http://localhost:5000/api/auth/google/callback` as its authorized redirect URI. Put its client ID and secret in `server/.env`; set a long random `SESSION_SECRET`. The server stores sessions in MongoDB. Restart the server after setting environment values. The local `.env` is ignored by Git and must never be committed. Other developers need their own OAuth credentials and must be added as Google test users while the app is in testing mode.
 
 After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 

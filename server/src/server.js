@@ -218,6 +218,12 @@ app.use((error, _req, res, _next) => {
 return app;
 }
 
+export function connectDatabase(uri = process.env.MONGODB_URI) {
+  if (!uri) throw new Error('MONGODB_URI is required');
+  if (mongoose.connection.readyState === 1) return Promise.resolve(mongoose.connection);
+  return mongoose.connect(uri);
+}
+
 const port = Number(process.env.PORT || 5000);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let httpServer;
@@ -233,7 +239,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
-  mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire')
+  connectDatabase(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire')
     .then(() => { httpServer = createApp().listen(port, () => console.info(JSON.stringify({ level: 'info', event: 'server_started', port }))); })
     .catch(error => { console.error(JSON.stringify({ level: 'fatal', event: 'database_startup_failed', message: error.message })); process.exitCode = 1; });
 }

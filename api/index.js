@@ -1,13 +1,11 @@
-import mongoose from 'mongoose';
-import { createApp } from '../server/src/server.js';
+import { connectDatabase, createApp } from '../server/src/server.js';
 
 const app = createApp();
 let connectionPromise;
 
 async function ensureDatabase() {
-  if (mongoose.connection.readyState === 1) return;
   if (!connectionPromise) {
-    connectionPromise = mongoose.connect(process.env.MONGODB_URI)
+    connectionPromise = connectDatabase(process.env.MONGODB_URI)
       .catch(error => {
         connectionPromise = undefined;
         throw error;

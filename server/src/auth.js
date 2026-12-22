@@ -12,6 +12,9 @@ const callbackUrl = process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/ap
 
 export function configureAuth(app, { googleStrategy } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) throw new Error('SESSION_SECRET is required in production');
+  // Vercel terminates TLS at its edge proxy. Trust that hop so Express can
+  // recognize HTTPS and emit the secure session cookie used by OAuth state.
+  if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
   const sessionStore = MongoStore.create({ mongoUrl: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire' });
   app.locals.sessionStore = sessionStore;
   app.use(session({

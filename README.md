@@ -1,6 +1,6 @@
 # DEV-HIRE
 
-DEV-HIRE is a MERN job portal in development. The current build contains a React homepage, job discovery UI, an Express API, MongoDB models, and the product/design documentation.
+DEV-HIRE is a MERN job portal with a React client, Express API, MongoDB models, and separate candidate, hirer, and administrator workflows. The production site is deployed on Vercel and connected to MongoDB Atlas.
 
 ![Current homepage](homepage-screenshot.jpg)
 
@@ -15,17 +15,17 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Role authorization and the OAuth-to-admin journey have automated coverage; targeted accessibility/responsive/security/performance hardening is complete. Operations documentation covers JSON error/request logs, health checks, deployment, MongoDB backup/restore, monitoring configuration, rollback, and Vercel project settings. A Vercel serverless adapter is prepared; no staging deployment exists yet. Production hosting, alert delivery, and managed backups still require setup in the selected hosting accounts. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) and the [operations runbook](docs/OPERATIONS.md).
+The foundation, identity, job discovery/posting, application, and admin milestones are implemented. The production API and Atlas readiness endpoint have been verified. The Google OAuth client is still in testing mode, so only configured test users can sign in. Production Google sign-in is being verified after correcting secure session-cookie handling behind Vercel's proxy. Candidate applications support resume/cover note submission, withdrawal, owner-only review, status changes, status history, and recipient notifications. The separate admin panel supports account management, moderation, reports, and audit history. Role authorization and the OAuth-to-admin journey have automated coverage; targeted accessibility, responsive, security, and performance hardening is complete. Operations documentation covers health checks, logs, backups, monitoring setup, and rollback. Production currently uses a fresh Atlas database with no published jobs; staging and account-level alert/backup configuration remain open. See [API.md](API.md) and the [operations runbook](docs/OPERATIONS.md).
 
 ## Google OAuth setup
 
-The local DEV-HIRE Google Cloud project has a web client with `http://localhost:5000/api/auth/google/callback` as its authorized redirect URI. Put its client ID and secret in `server/.env`; set a long random `SESSION_SECRET`. The server stores sessions in MongoDB. Restart the server after setting environment values. The local `.env` is ignored by Git and must never be committed. Other developers need their own OAuth credentials and must be added as Google test users while the app is in testing mode.
+The DEV-HIRE Google Cloud project has a web client with the local callback `http://localhost:5000/api/auth/google/callback` and production callback `https://dev-hire-woad.vercel.app/api/auth/google/callback`. Local credentials belong in ignored `server/.env`; production values are configured in Vercel. The server stores sessions in MongoDB and trusts Vercel's HTTPS proxy in production so secure OAuth state cookies are emitted. Other developers need their own OAuth credentials and must be added as Google test users while the app is in testing mode.
 
 After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 
 Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, the OAuth-to-job-to-application-to-admin journey, and API security headers. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
 
-See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 7 launch remains.
+See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the product and release roadmap. Production deployment is live; staging, encrypted storage for all secret variables, and the complete launch smoke checks remain.
 
 The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, verification evidence, and remaining work.
 

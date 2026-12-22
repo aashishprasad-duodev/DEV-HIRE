@@ -1,6 +1,6 @@
 # DEV-HIRE operations runbook
 
-This runbook covers the current Express and MongoDB application. Production hosting, alert delivery, and managed database backups must be configured in the chosen hosting accounts before launch; these repository changes provide health signals and safe operating steps.
+This runbook covers the current Express and MongoDB application. Production is deployed at `https://dev-hire-woad.vercel.app` and connects to MongoDB Atlas. The database readiness check is live. Staging, alert delivery, managed backup retention, and a verified rollback remain release tasks.
 
 ## Deploy
 
@@ -14,9 +14,9 @@ This runbook covers the current Express and MongoDB application. Production host
 
 ### Vercel project settings
 
-The repository includes `vercel.json` and `api/index.js` for Vercel's managed Node.js function runtime. The root `package.json` selects Node.js 22.x to match CI. Create a project from the DEV-HIRE Git repository with the repository root as the project root, no framework preset, build command `npm run vercel-build`, and output directory `client/dist`. The build script installs the locked server and client dependencies before creating the Vite output. The API function keeps a warm MongoDB connection and returns a generic 503 when the database is unavailable.
+The repository includes `vercel.json` and `api/index.js` for Vercel's managed Node.js function runtime. The root `package.json` selects Node.js 22.x to match CI. The production project uses the DEV-HIRE Git repository, repository root, no framework preset, build command `npm run vercel-build`, and output directory `client/dist`. The build script installs the locked server and client dependencies before creating the Vite output. The API function keeps a warm MongoDB connection and returns a generic 503 when the database is unavailable. In production, the Express app trusts Vercel's single proxy hop so HTTPS session cookies work during Google's OAuth state round trip.
 
-Configure these Vercel environment variables for Preview and Production as appropriate: `NODE_ENV=production`, `MONGODB_URI`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, and `ADMIN_EMAILS`. Mark database URI, Google client secret, and session secret as encrypted secrets. Use separate MongoDB databases and OAuth clients for Preview and Production, and keep any privileged administrator emails out of shared previews. The client uses same-origin `/api` requests in production, so no public API URL variable is needed. `CLIENT_URL` and `GOOGLE_CALLBACK_URL` must use the actual deployed origin; complete this after Vercel gives the project its domain. Add that callback URI to Google OAuth settings. Do not deploy until these values and OAuth origins are verified.
+The Vercel production environment has `MONGODB_URI`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, and `ADMIN_EMAILS`. `MONGODB_URI` is stored as a Secret and comes from the Atlas integration. The Google callback URI is `https://dev-hire-woad.vercel.app/api/auth/google/callback` and is now authorized on the Google web client. Vercel currently flags `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET` as Config values that look like secrets; convert both to encrypted Secret variables. Vercel requires fresh MFA verification for environment-value changes. Use separate MongoDB databases and OAuth clients for Preview and Production, and keep privileged administrator emails out of shared previews. The client uses same-origin `/api` requests in production, so no public API URL variable is needed.
 
 ## Logs and error monitoring
 

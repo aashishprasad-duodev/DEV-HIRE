@@ -42,12 +42,12 @@ def figure(path, caption):
     cap.paragraph_format.keep_with_previous = True
 
 doc.add_paragraph('DEV-HIRE Implementation Report', 'Title')
-p('Foundation and identity milestones completed. Updated 22 December 2026.')
-p('This report explains the implementation in the repository and records the local live Google sign-in verification. The OAuth client secret is kept only in the ignored local server/.env file.')
+p('Production deployment and OAuth remediation. Updated 22 December 2026.')
+p('This report explains the MERN implementation, code examples, screenshots, and verified production deployment. The production API is connected to MongoDB Atlas. Google production sign-in is being completed after correcting secure session-cookie handling behind Vercel. Credentials are excluded from this document and the Git repository.')
 
 doc.add_heading('1. Product and project structure', 1)
 p('DEV-HIRE is a MERN job portal for candidates, people posting jobs, and administrators. PRD.md states the workflows; ERD.md records the logical data relationships; API.md defines response conventions; milestones.html tracks completion. The React client is in client/, and the Express API and MongoDB code are in server/.')
-p('The account role is USER by default. HIRER is a capability after a user posts a job. ADMIN is a separate role assigned outside the public sign-in flow. The job and application workflows remain future milestones.')
+p('The account role is USER by default. HIRER is a capability after a user posts a job. ADMIN is a separate role assigned from a server-side allowlist. Job posting, applications, and administration are implemented; the current release work focuses on production sign-in and launch readiness.')
 
 doc.add_heading('2. Milestone 1: foundation', 1)
 p('I created the MERN projects, a GitHub Actions build workflow, and eight MongoDB models: User, Profile, Job, Application, ApplicationStatusHistory, Notification, Report, and AuditLog. The setup script creates collections and indexes. The seed script inserts two local demonstration jobs under a demonstration hirer account; it is disabled in production.')
@@ -109,7 +109,7 @@ GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
 SESSION_SECRET=<long random value>""")
 p('The actual values are in the ignored local server/.env file. After the server restarted, /api/auth/me reported oauthConfigured true. In Chrome, Google sign-in returned to DEV-HIRE, created a USER account and Profile, and preserved the session after a page reload. A Bio edit saved and appeared after another reload; I then cleared the test Bio. Logout returned the UI to its signed-out state. No OAuth secret is in this report or the Git repository.')
 figure('oauth-profile-saved.jpg', 'Figure 4. Profile form during the successful local OAuth and profile-save check; account email is outside the screenshot.')
-p('All four identity checkboxes in milestones.html are checked. Job posting, applications, and administration are later milestones. Production Google publishing and deployment require separate release work.')
+p('Local Google sign-in, profile persistence, and logout were verified earlier. The production Google web client now also has the Vercel callback URI. The first production callback attempt returned to the app as auth=failed; a missing secure session cookie was identified and corrected in Section 13. The production sign-in smoke check still needs to pass before its milestone is checked.')
 
 doc.add_heading('5. Milestone 3: job discovery and hirer posting', 1)
 p('The homepage searches published jobs by title and location. Signed-in users can create drafts or publish a job, edit their own job fields, publish or pause, close, and delete drafts. The API derives ownership from the signed-in session. It does not accept hirerId from the browser. After the first successful job creation, the server sets the user isHirer capability while preserving USER as the account role.')
@@ -197,9 +197,48 @@ code("""app.get('/api/health/ready', (_req, res) => {
 p('docs/OPERATIONS.md documents Node 22 deployment, secret and OAuth configuration, HTTPS and CORS, health checks, log-drain alerts, backup retention, restore drills, smoke checks, and rollback. It includes mongodump/mongorestore examples for local operations and recommends managed encrypted snapshots and point-in-time recovery in production. The repository does not claim that a hosting vendor, backup schedule, or alert destination has already been provisioned; those account-level launch tasks remain in Milestone 7.')
 p('The final Quality checkbox is checked. Operational notes are also linked from README.md.')
 
-doc.add_heading('12. Milestone 7: Vercel staging preparation', 1)
-p('I prepared a Vercel serverless entry point that connects to MongoDB before routing API requests, reuses a warm connection, and returns a safe 503 response if MongoDB is unavailable. vercel.json routes /api requests to the managed Node.js function and the remaining paths to the Vite single-page app. The root package.json pins Node.js 22.x to match CI. Production client requests use the same-origin API path. The initial Vercel error reported an invalid function runtime because a platform-managed Node runtime was specified as a custom runtime; that setting was removed and the version is now pinned with the supported package.json engines field. The Vercel runbook lists root project settings, build command, and environment variable names without recording secret values.')
-p('The local six-test server suite, client production build, API adapter syntax check, and Git whitespace check passed. No Vercel staging deployment has been created or verified: the repository changes are not pushed because this environment cannot currently connect to GitHub, and Vercel does not yet list a DEV-HIRE project. Vercel environment variables and Google OAuth callback settings still need to be configured against the final project domain before deployment.')
+doc.add_heading('12. Milestone 7: production deployment and Atlas readiness', 1)
+p('The GitHub repository is connected to the Vercel project and the client/API production deployment is live at https://dev-hire-woad.vercel.app. vercel.json sends /api requests to the managed Node.js function and the remaining paths to the Vite single-page app. The root package.json pins Node.js 22.x. Production client requests use the same-origin API path. The build script installs the locked root, server, and client dependencies before producing client/dist. The current production Atlas database is empty, so the public job list correctly has no published jobs until production data is added.')
+p('The first deployment failures had separate causes. Vercel initially used the wrong output directory and an invalid custom runtime declaration. The API bundle then missed server dependencies, compiled ESM incorrectly, and loaded Mongoose from two module locations. These were corrected by setting client/dist, bundling backend dependencies, declaring the root as ESM, and connecting through the server module used by the models. The stale localhost MongoDB URI was removed and the Atlas integration now supplies the production Secret.')
+code("""// api/index.js: connect with the same Mongoose instance as the models
+import { connectDatabase, createApp } from '../server/src/server.js';
+const app = createApp();
+let connectionPromise;
+async function ensureDatabase() {
+  if (!connectionPromise) {
+    connectionPromise = connectDatabase(process.env.MONGODB_URI)
+      .catch(error => { connectionPromise = undefined; throw error; });
+  }
+  await connectionPromise;
+}
+export default async function handler(req, res) {
+  await ensureDatabase();
+  return app(req, res);
+}""")
+p('Production verification returned HTTP 200 from /api/health/ready with database=connected, and /api/jobs returned valid JSON. The Vercel project is live; staging, alert delivery, backup retention, and the verified rollback procedure remain open.')
+figure('vercel-production-screenshot.png', 'Figure 6. Production DEV-HIRE homepage on Vercel; the fresh Atlas database has no published jobs yet.')
+
+doc.add_heading('13. Production Google OAuth root cause and fix', 1)
+p('The production callback URI was added to the DEV-HIRE Google web client and verified in Google Cloud. The first production sign-in still returned to DEV-HIRE with auth=failed. A direct check of the live OAuth start response showed that Google received an OAuth state parameter but the response did not set the devhire.sid session cookie. The callback therefore could not validate the OAuth state.')
+p('Vercel terminates HTTPS at its edge proxy before forwarding the request to Express. The app configured secure cookies in production but did not trust the proxy, so Express did not recognize the original request as HTTPS and omitted the secure session cookie. The fix is to trust the single Vercel proxy hop before session middleware is configured:')
+code("""if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+app.use(session({
+  name: 'devhire.sid',
+  secret: process.env.SESSION_SECRET,
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
+}));""")
+p('After deployment, the verification is to call /api/auth/google and confirm a secure devhire.sid cookie is emitted, finish Google sign-in, confirm /api/auth/me returns the new USER and Profile, reload to confirm the session persists, update a profile field, then log out. Do not mark the OAuth milestone complete unless this full journey passes. The exact implementation is in server/src/auth.js; the production callback setting is documented in docs/OPERATIONS.md.')
+
+doc.add_heading('14. Current release checklist', 1)
+p('Milestones 1 through 6 are complete. Milestone 7 now tracks production deployment, repository connection, Atlas readiness, and the Google callback as completed. Remaining items include redeploying and verifying the trusted-proxy cookie fix, storing all secrets as encrypted Vercel Secret values, staging deployment, production sign-in/profile/logout smoke checks, rollback review, and a v1.1 feedback backlog. The production site and database health endpoint are available, but Google OAuth sign-in is not yet recorded as successful in production.')
+p('The detailed release state is in milestones.html. The current deployment and operating steps are in docs/OPERATIONS.md. No credential value, account secret, or authenticator code is included in this report.')
 
 doc.save(OUT)
 print(OUT)

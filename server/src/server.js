@@ -3,8 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
-import { Job } from './models.js';
-import { configureAuth } from './auth.js';
+import { Job, User } from './models.js';
+import { configureAuth, requireUser } from './auth.js';
 
 const app = express();
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
@@ -25,10 +25,63 @@ app.get('/api/jobs', async (req, res, next) => {
     res.json({ data: jobs, count: jobs.length });
   } catch (error) { next(error); }
 });
+const jobFields = ['title', 'description', 'location', 'workplace', 'employmentType', 'salaryMin', 'salaryMax', 'currency', 'experienceYears', 'skills', 'applicationDeadline'];
+function jobInput(body, partial = false) {
+  const input = {};
+  for (const field of jobFields) if (body[field] !== undefined) input[field] = body[field];
+  if (!partial && (!input.title || !input.description || !input.location || !input.workplace || !input.employmentType)) throw Object.assign(new Error('Title, description, location, workplace, and employment type are required'), { status: 400 });
+  if (input.title && (typeof input.title !== 'string' || input.title.trim().length > 120)) throw Object.assign(new Error('Title must be 120 characters or fewer'), { status: 400 });
+  if (input.description && (typeof input.description !== 'string' || input.description.trim().length > 10000)) throw Object.assign(new Error('Description must be 10,000 characters or fewer'), { status: 400 });
+  if (input.skills !== undefined && (!Array.isArray(input.skills) || input.skills.length > 30 || input.skills.some(skill => typeof skill !== 'string' || skill.length > 40))) throw Object.assign(new Error('Skills must be a list of up to 30 short labels'), { status: 400 });
+  for (const field of ['salaryMin', 'salaryMax', 'experienceYears']) if (input[field] !== undefined && (!Number.isFinite(Number(input[field])) || Number(input[field]) < 0)) throw Object.assign(new Error(`${field} must be a non-negative number`), { status: 400 });
+  if (input.salaryMin != null && input.salaryMax != null && Number(input.salaryMin) > Number(input.salaryMax)) throw Object.assign(new Error('Minimum salary cannot exceed maximum salary'), { status: 400 });
+  if (input.workplace && !['REMOTE', 'HYBRID', 'ONSITE'].includes(input.workplace)) throw Object.assign(new Error('Invalid workplace'), { status: 400 });
+  if (input.employmentType && !['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERNSHIP'].includes(input.employmentType)) throw Object.assign(new Error('Invalid employment type'), { status: 400 });
+  if (input.applicationDeadline && Number.isNaN(Date.parse(input.applicationDeadline))) throw Object.assign(new Error('Invalid application deadline'), { status: 400 });
+  if (input.title) input.title = input.title.trim();
+  if (input.location) input.location = input.location.trim();
+  return input;
+}
+app.get('/api/jobs/mine', requireUser, async (req, res, next) => {
+  try { const data = await Job.find({ hirerId: req.user.id, status: { $ne: 'REMOVED' } }).sort({ updatedAt: -1 }).lean(); res.json({ data, count: data.length }); }
+  catch (error) { next(error); }
+});
+app.post('/api/jobs', requireUser, async (req, res, next) => {
+  try {
+    const input = jobInput(req.body);
+    const status = req.body.status || 'DRAFT';
+    if (!['DRAFT', 'PUBLISHED'].includes(status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'New jobs can start as DRAFT or PUBLISHED' } });
+    const data = await Job.create({ ...input, hirerId: req.user.id, status, ...(status === 'PUBLISHED' ? { publishedAt: new Date() } : {}) });
+    await User.updateOne({ _id: req.user.id }, { isHirer: true });
+    res.status(201).json({ data });
+  } catch (error) { next(error); }
+});
+app.patch('/api/jobs/:id', requireUser, async (req, res, next) => {
+  try {
+    const job = await Job.findById(req.params.id);
+    if (!job || String(job.hirerId) !== String(req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+    const changes = jobInput(req.body, true);
+    if (req.body.status !== undefined) {
+      if (!['DRAFT', 'PUBLISHED', 'PAUSED', 'CLOSED'].includes(req.body.status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'Invalid job status' } });
+      changes.status = req.body.status;
+      if (req.body.status === 'PUBLISHED' && !job.publishedAt) changes.publishedAt = new Date();
+    }
+    Object.assign(job, changes); await job.save();
+    res.json({ data: job });
+  } catch (error) { next(error); }
+});
+app.delete('/api/jobs/:id', requireUser, async (req, res, next) => {
+  try {
+    const job = await Job.findById(req.params.id);
+    if (!job || String(job.hirerId) !== String(req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+    if (job.status !== 'DRAFT') return res.status(409).json({ error: { code: 'JOB_NOT_DRAFT', message: 'Only draft jobs can be deleted; close published jobs instead' } });
+    await job.deleteOne(); res.json({ data: { deleted: true } });
+  } catch (error) { next(error); }
+});
 app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } }));
 app.use((error, _req, res, _next) => {
   console.error(error);
-  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error' } });
+  res.status(error.status || 500).json({ error: { code: error.status ? 'INVALID_INPUT' : 'INTERNAL_ERROR', message: error.status ? error.message : 'Unexpected server error' } });
 });
 
 const port = Number(process.env.PORT || 5000);

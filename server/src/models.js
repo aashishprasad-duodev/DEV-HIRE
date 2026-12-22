@@ -10,7 +10,7 @@ application.index({ applicantId: 1, appliedAt: -1 });
 application.index({ applicantId: 1, status: 1, appliedAt: -1 });
 application.index({ jobId: 1, appliedAt: -1 });
 const history = new mongoose.Schema({ applicationId: ref('Application'), changedBy: ref('User'), fromStatus: String, toStatus: String, note: String }, { timestamps: { createdAt: true, updatedAt: false } });
-const report = new mongoose.Schema({ reporterId: ref('User'), jobId: ref('Job'), reason: String, details: String, status: { type: String, enum: ['OPEN','REVIEWING','RESOLVED','DISMISSED'], default: 'OPEN' }, resolvedBy: ref('User'), resolvedAt: Date }, { timestamps: true });
+const report = new mongoose.Schema({ reporterId: ref('User'), jobId: ref('Job'), reason: String, details: String, status: { type: String, enum: ['OPEN','REVIEWING','RESOLVED','DISMISSED'], default: 'OPEN' }, resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, resolvedAt: Date }, { timestamps: true });
 const audit = new mongoose.Schema({ actorId: ref('User'), action: String, entityType: String, entityId: mongoose.Schema.Types.ObjectId, metadata: mongoose.Schema.Types.Mixed }, { timestamps: { createdAt: true, updatedAt: false } });
 const notification = new mongoose.Schema({ recipientId: ref('User'), applicationId: ref('Application'), type: { type: String, enum: ['APPLICATION_SUBMITTED','APPLICATION_STATUS_CHANGED'], required: true }, title: { type: String, required: true }, message: { type: String, required: true }, readAt: Date }, { timestamps: { createdAt: true, updatedAt: false } });
 notification.index({ recipientId: 1, readAt: 1, createdAt: -1 });

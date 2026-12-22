@@ -13,11 +13,12 @@ process.env.CLIENT_URL = 'http://localhost:5173';
 
 const { createApp } = await import('../src/server.js');
 const { findOrCreateGoogleUser } = await import('../src/auth.js');
-const { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, User } = await import('../src/models.js');
+const { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } = await import('../src/models.js');
 
 const identities = {
   hirer: { id: 'journey-hirer', displayName: 'Test Hirer', emails: [{ value: 'hirer@journey-test.example' }], _json: { email_verified: true } },
   candidate: { id: 'journey-candidate', displayName: 'Test Candidate', emails: [{ value: 'candidate@journey-test.example' }], _json: { email_verified: true } },
+  candidate2: { id: 'journey-candidate-2', displayName: 'Second Candidate', emails: [{ value: 'candidate2@journey-test.example' }], _json: { email_verified: true } },
   admin: { id: 'journey-admin', displayName: 'Test Admin', emails: [{ value: 'admin@journey-test.example' }], _json: { email_verified: true } }
 };
 
@@ -86,12 +87,34 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const hirer = await login('hirer');
   assert.equal(hirer.me.user.accountRole, 'USER');
   assert.equal(hirer.me.user.isHirer, false);
+  const profileResponse = await fetch(`${baseUrl}/api/profile`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ bio: 'QA profile', location: 'Remote', skills: ['Node.js'], resumeUrl: 'https://example.test/resume.pdf', portfolioUrl: 'https://example.test', theme: 'DARK' })
+  });
+  assert.equal(profileResponse.status, 200);
+  assert.equal((await profileResponse.json()).data.theme, 'DARK');
   const emptyHirerJobs = await fetch(`${baseUrl}/api/jobs/mine`, { headers: { cookie: hirer.cookie } });
   assert.equal(emptyHirerJobs.status, 200);
   assert.equal((await emptyHirerJobs.json()).count, 0);
+
+  const draftResponse = await fetch(`${baseUrl}/api/jobs`, {
+    method: 'POST', headers: { cookie: hirer.cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Disposable Journey Draft', description: 'Draft lifecycle check', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', status: 'DRAFT' })
+  });
+  assert.equal(draftResponse.status, 201);
+  const draft = (await draftResponse.json()).data;
+  const draftEdit = await fetch(`${baseUrl}/api/jobs/${draft._id}`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Edited Journey Draft' })
+  });
+  assert.equal(draftEdit.status, 200);
+  assert.equal((await draftEdit.json()).data.title, 'Edited Journey Draft');
+  const draftDelete = await fetch(`${baseUrl}/api/jobs/${draft._id}`, { method: 'DELETE', headers: { cookie: hirer.cookie } });
+  assert.equal(draftDelete.status, 200);
+  assert.equal((await draftDelete.json()).data.deleted, true);
+
   const jobResponse = await fetch(`${baseUrl}/api/jobs`, {
     method: 'POST', headers: { cookie: hirer.cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', skills: ['Node.js'], status: 'PUBLISHED' })
+    body: JSON.stringify({ title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', salaryMin: 60000, salaryMax: 90000, experienceYears: 3, skills: ['Node.js'], status: 'PUBLISHED' })
   });
   assert.equal(jobResponse.status, 201);
   const job = (await jobResponse.json()).data;
@@ -99,6 +122,17 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const hirerJobs = await fetch(`${baseUrl}/api/jobs/mine`, { headers: { cookie: hirer.cookie } });
   assert.equal(hirerJobs.status, 200);
   assert.equal((await hirerJobs.json()).count, 1);
+  const pauseJob = await fetch(`${baseUrl}/api/jobs/${job._id}`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'PAUSED' })
+  });
+  assert.equal(pauseJob.status, 200);
+  assert.equal((await (await fetch(`${baseUrl}/api/jobs/${job._id}`)).json()).error.code, 'NOT_FOUND');
+  const resumeJob = await fetch(`${baseUrl}/api/jobs/${job._id}`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'PUBLISHED' })
+  });
+  assert.equal(resumeJob.status, 200);
+  const filteredJobs = await fetch(`${baseUrl}/api/jobs?q=Journey%20Test&location=Remote&workplace=REMOTE&employmentType=FULL_TIME&minSalary=60000&minExperience=3&postedWithin=30&limit=1`);
+  assert.equal((await filteredJobs.json()).count, 1);
   const hirerAfterPost = await (await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie: hirer.cookie } })).json();
   assert.equal(hirerAfterPost.data.user.isHirer, true);
 
@@ -114,6 +148,9 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(applicationResponse.status, 201);
   const application = (await applicationResponse.json()).data;
   assert.equal(application.status, 'SUBMITTED');
+  const candidateApplicationsInitial = await fetch(`${baseUrl}/api/applications/mine?q=Journey%20Test&status=SUBMITTED&page=1&limit=1`, { headers: { cookie: candidate.cookie } });
+  assert.equal(candidateApplicationsInitial.status, 200);
+  assert.equal((await candidateApplicationsInitial.json()).count, 1);
   const duplicateResponse = await fetch(`${baseUrl}/api/jobs/${job._id}/applications`, {
     method: 'POST', headers: { cookie: candidate.cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ resumeUrl: 'https://example.test/candidate-resume.pdf' })
@@ -126,28 +163,95 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(candidateCannotReview.status, 403);
   const ownerApplications = await fetch(`${baseUrl}/api/jobs/${job._id}/applications`, { headers: { cookie: hirer.cookie } });
   assert.equal((await ownerApplications.json()).count, 1);
+  const ownerNotifications = await fetch(`${baseUrl}/api/notifications/mine`, { headers: { cookie: hirer.cookie } });
+  const notificationsForOwner = await ownerNotifications.json();
+  assert.equal(ownerNotifications.status, 200);
+  assert.equal(notificationsForOwner.unreadCount, 1);
+  const readSubmission = await fetch(`${baseUrl}/api/notifications/${notificationsForOwner.data[0]._id}/read`, { method: 'PATCH', headers: { cookie: hirer.cookie } });
+  assert.equal(readSubmission.status, 200);
+  assert.equal((await (await fetch(`${baseUrl}/api/notifications/mine`, { headers: { cookie: hirer.cookie } })).json()).unreadCount, 0);
   const reviewResponse = await fetch(`${baseUrl}/api/applications/${application._id}/status`, {
     method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'REVIEWING' })
   });
   assert.equal(reviewResponse.status, 200);
+  const shortlistResponse = await fetch(`${baseUrl}/api/applications/${application._id}/status`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'SHORTLISTED' })
+  });
+  assert.equal(shortlistResponse.status, 200);
+  const hireResponse = await fetch(`${baseUrl}/api/applications/${application._id}/status`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'HIRED' })
+  });
+  assert.equal(hireResponse.status, 200);
   const candidateApplications = await (await fetch(`${baseUrl}/api/applications/mine?q=Journey%20Test&status=REVIEWING`, { headers: { cookie: candidate.cookie } })).json();
-  assert.equal(candidateApplications.count, 1);
-  assert.equal(candidateApplications.data[0].status, 'REVIEWING');
+  assert.equal(candidateApplications.count, 0);
+  const hiredApplications = await (await fetch(`${baseUrl}/api/applications/mine?q=Journey%20Test&status=HIRED`, { headers: { cookie: candidate.cookie } })).json();
+  assert.equal(hiredApplications.count, 1);
+  assert.equal(hiredApplications.data[0].status, 'HIRED');
   assert.equal(await Notification.countDocuments({ recipientId: hirer.me.user.id, type: 'APPLICATION_SUBMITTED' }), 1);
-  assert.equal(await Notification.countDocuments({ recipientId: candidate.me.user.id, type: 'APPLICATION_STATUS_CHANGED' }), 1);
-  assert.equal(await ApplicationStatusHistory.countDocuments({ applicationId: application._id }), 2);
+  assert.equal(await Notification.countDocuments({ recipientId: candidate.me.user.id, type: 'APPLICATION_STATUS_CHANGED' }), 3);
+  assert.equal(await ApplicationStatusHistory.countDocuments({ applicationId: application._id }), 4);
+
+  const secondCandidate = await login('candidate2');
+  const secondApplicationResponse = await fetch(`${baseUrl}/api/jobs/${job._id}/applications`, {
+    method: 'POST', headers: { cookie: secondCandidate.cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ resumeUrl: 'https://example.test/second-resume.pdf' })
+  });
+  assert.equal(secondApplicationResponse.status, 201);
+  const secondApplication = (await secondApplicationResponse.json()).data;
+  const withdrawal = await fetch(`${baseUrl}/api/applications/${secondApplication._id}/status`, {
+    method: 'PATCH', headers: { cookie: secondCandidate.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'WITHDRAWN' })
+  });
+  assert.equal(withdrawal.status, 200);
+  assert.equal((await withdrawal.json()).data.status, 'WITHDRAWN');
+  const allOwnerApplications = await fetch(`${baseUrl}/api/jobs/${job._id}/applications`, { headers: { cookie: hirer.cookie } });
+  assert.equal((await allOwnerApplications.json()).count, 2);
+  const closeJob = await fetch(`${baseUrl}/api/jobs/${job._id}`, {
+    method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'CLOSED' })
+  });
+  assert.equal(closeJob.status, 200);
+  assert.equal((await (await fetch(`${baseUrl}/api/jobs?q=Journey%20Test`)).json()).count, 0);
 
   const admin = await login('admin');
   assert.equal(admin.me.user.accountRole, 'ADMIN');
   const overviewResponse = await fetch(`${baseUrl}/api/admin/overview`, { headers: { cookie: admin.cookie } });
   assert.equal(overviewResponse.status, 200);
   assert.equal(overviewResponse.headers.get('cache-control'), 'no-store');
+  const searchedUsers = await fetch(`${baseUrl}/api/admin/users?q=Candidate&status=ACTIVE&page=1&limit=1`, { headers: { cookie: admin.cookie } });
+  const userPage = await searchedUsers.json();
+  assert.equal(searchedUsers.status, 200);
+  assert.equal(userPage.count, 2);
+  assert.equal(userPage.pages, 2);
+  const managedUser = await fetch(`${baseUrl}/api/admin/users/${secondCandidate.me.user.id}`, {
+    method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ accountRole: 'ADMIN', accountStatus: 'SUSPENDED' })
+  });
+  assert.equal(managedUser.status, 200);
+  assert.equal((await managedUser.json()).data.accountStatus, 'SUSPENDED');
+  const selfChange = await fetch(`${baseUrl}/api/admin/users/${admin.me.user.id}`, {
+    method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ accountStatus: 'SUSPENDED' })
+  });
+  assert.equal(selfChange.status, 400);
+  const closedJobs = await fetch(`${baseUrl}/api/admin/jobs?q=Journey%20Test&status=CLOSED`, { headers: { cookie: admin.cookie } });
+  assert.equal((await closedJobs.json()).count, 1);
+  const report = await Report.create({ reporterId: secondCandidate.me.user.id, jobId: job._id, reason: 'TEST', details: 'Synthetic moderation fixture', status: 'OPEN' });
+  const reports = await fetch(`${baseUrl}/api/admin/reports?status=OPEN`, { headers: { cookie: admin.cookie } });
+  assert.equal((await reports.json()).count, 1);
+  const resolveReport = await fetch(`${baseUrl}/api/admin/reports/${report.id}`, {
+    method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'RESOLVED' })
+  });
+  assert.equal(resolveReport.status, 200);
+  const resolvedReport = await Report.findById(report.id).lean();
+  assert.equal(String(resolvedReport.resolvedBy), admin.me.user.id);
+  assert.ok(resolvedReport.resolvedAt);
   const moderation = await fetch(`${baseUrl}/api/admin/jobs/${job._id}`, {
     method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'REMOVED', flagged: true })
   });
   assert.equal(moderation.status, 200);
   const auditResponse = await fetch(`${baseUrl}/api/admin/audit`, { headers: { cookie: admin.cookie } });
-  assert.equal((await auditResponse.json()).count, 1);
+  assert.ok((await auditResponse.json()).count >= 3);
+  const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { cookie: candidate.cookie } });
+  assert.equal(logout.status, 200);
+  assert.equal((await logout.json()).data.loggedOut, true);
+  assert.equal((await (await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie: candidate.cookie } })).json()).data, null);
   const removedJob = await fetch(`${baseUrl}/api/jobs/${job._id}`);
   assert.equal(removedJob.status, 404);
 });

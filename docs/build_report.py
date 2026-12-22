@@ -121,8 +121,20 @@ const data = await Job.create({
 });
 await User.updateOne({ _id: req.user.id }, { isHirer: true });
 res.status(201).json({ data });""")
-p('Job input is allowlisted and validated. The owner list filters by the session user. A delete request succeeds only for a draft; published posts are closed to preserve history. The frontend production build passed after this slice. Advanced filters, pagination, job detail, and application submission remain to do.')
-p('The Milestone 3 checklist records the implemented homepage/search foundation and owner posting/status actions. The milestone remains in progress because advanced discovery and candidate job details are not complete.')
+p('Job input is allowlisted and validated. The owner list filters by the session user. A delete request succeeds only for a draft; published posts are closed to preserve history. Discovery now accepts bounded keyword, location, workplace, employment type, salary floor, maximum experience, posted date, page, and page size filters. The API runs a matching count and returns page metadata. The client renders those filters, a clear action, and previous/next controls.')
+doc.add_heading('Example: bounded public search', 2)
+code("""const limit = Math.min(20, Math.max(1,
+  Number.parseInt(req.query.limit || '9', 10) || 9));
+const [data, count] = await Promise.all([
+  Job.find(filter).sort({ createdAt: -1 })
+    .skip((page - 1) * limit).limit(limit).lean(),
+  Job.countDocuments(filter)
+]);
+res.json({ data, count, page, limit,
+  pages: Math.ceil(count / limit) });""")
+p('The client production build and server syntax check passed after this update. GitHub Actions also builds the client and runs the identity database suite. The local browser and API session were unavailable for authenticated create/edit testing in this session, so the hirer interaction is not claimed as newly verified here. Job detail and application submission remain to do.')
+figure('job-discovery-filters.jpg', 'Figure 5. Job discovery with location and workplace filters, salary and experience limits, posted date, and paginated results.')
+p('The Milestone 3 checklist records the filters and pagination as implemented. The milestone remains in progress because candidate job detail is not complete.')
 p('Repository: https://github.com/aashishprasad-duodev/DEV-HIRE')
 
 doc.save(OUT)

@@ -11,7 +11,7 @@ process.env.MONGODB_URI = `${base.replace(/\/$/, '')}/${databaseName}`;
 process.env.ADMIN_EMAILS = 'admin@journey-test.example';
 process.env.CLIENT_URL = 'http://localhost:5173';
 
-const { createApp } = await import('../src/server.js');
+const { connectDatabase, createApp } = await import('../src/server.js');
 const { findOrCreateGoogleUser } = await import('../src/auth.js');
 const { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } = await import('../src/models.js');
 
@@ -50,6 +50,16 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
     await app.locals.sessionStore.close();
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await connectDatabase(process.env.MONGODB_URI);
+  const duplicateIndex = (await Job.collection.indexes()).find(index => index.name === 'unique_active_job_content_per_hirer');
+  assert.equal(duplicateIndex?.unique, true);
+  assert.deepEqual(duplicateIndex?.partialFilterExpression, { duplicateKey: { $type: 'string' } });
+  async function request(method, path, cookie, body) {
+    return fetch(`${baseUrl}${path}`, {
+      method, headers: { ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+  }
   const live = await fetch(`${baseUrl}/api/health/live`);
   assert.equal(live.status, 200);
   assert.equal((await live.json()).status, 'ok');
@@ -60,6 +70,7 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(anonymousJobs.status, 401);
   const malformedJobId = await fetch(`${baseUrl}/api/jobs/not-an-object-id`);
   assert.equal(malformedJobId.status, 404);
+  assert.equal((await request('POST', '/api/jobs', undefined, { title: 'No Session', description: 'Must be signed in', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' })).status, 401);
 
   async function login(identity) {
     const start = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
@@ -85,6 +96,7 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   }
 
   const hirer = await login('hirer');
+  const secondCandidate = await login('candidate2');
   assert.equal(hirer.me.user.accountRole, 'USER');
   assert.equal(hirer.me.user.isHirer, false);
   const profileResponse = await fetch(`${baseUrl}/api/profile`, {
@@ -103,6 +115,86 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   });
   assert.equal(draftResponse.status, 201);
   const draft = (await draftResponse.json()).data;
+  assert.equal(draft.duplicateKey, undefined, 'duplicate keys stay server-side');
+  const draftPayload = { title: 'Disposable Journey Draft', description: 'Draft lifecycle check', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' };
+  const duplicateVariants = [
+    { ...draftPayload },
+    { ...draftPayload, title: '  disposable   journey DRAFT  ' },
+    { ...draftPayload, title: 'Ｄｉｓｐｏｓａｂｌｅ Journey Draft' },
+    { ...draftPayload, description: '\nDraft   lifecycle\tcheck  ' },
+    { ...draftPayload, location: ' remote ' },
+    { ...draftPayload, workplace: 'remote' },
+    { ...draftPayload, employmentType: 'full_time' },
+    { ...draftPayload, salaryMin: 80000, salaryMax: 120000, currency: 'USD' },
+    { ...draftPayload, experienceYears: 8, skills: ['Rust', 'MongoDB'] },
+    { ...draftPayload, duplicateKey: 'client-controlled-key' }
+  ];
+  for (const variant of duplicateVariants) {
+    const duplicate = await request('POST', '/api/jobs', hirer.cookie, { ...variant, status: 'PUBLISHED' });
+    assert.equal(duplicate.status, 409, `duplicate variant was accepted: ${JSON.stringify(variant)}`);
+    assert.equal((await duplicate.json()).error.code, 'DUPLICATE_JOB');
+  }
+  const secondOwnerDuplicate = await request('POST', '/api/jobs', secondCandidate.cookie, draftPayload);
+  assert.equal(secondOwnerDuplicate.status, 201, 'another hirer can post the same job details');
+  const secondOwnerJob = (await secondOwnerDuplicate.json()).data;
+  assert.equal((await request('DELETE', `/api/jobs/${secondOwnerJob._id}`, secondCandidate.cookie)).status, 200);
+
+  async function createThenDelete(payload) {
+    const created = await request('POST', '/api/jobs', hirer.cookie, payload);
+    assert.equal(created.status, 201, `valid distinct job should be accepted: ${JSON.stringify(payload)}`);
+    const item = (await created.json()).data;
+    assert.equal((await request('DELETE', `/api/jobs/${item._id}`, hirer.cookie)).status, 200);
+  }
+  await createThenDelete({ ...draftPayload, title: 'Different title' });
+  await createThenDelete({ ...draftPayload, location: 'Vancouver' });
+  await createThenDelete({ ...draftPayload, workplace: 'HYBRID' });
+  await createThenDelete({ ...draftPayload, employmentType: 'CONTRACT' });
+  await createThenDelete({ ...draftPayload, description: 'A materially different role description' });
+
+  const invalidJobBodies = [
+    {}, null, [], { ...draftPayload, title: '' }, { ...draftPayload, title: 22 },
+    { ...draftPayload, description: '   ' }, { ...draftPayload, location: '  ' },
+    { ...draftPayload, title: 'T'.repeat(121) }, { ...draftPayload, skills: 'Node.js' },
+    { ...draftPayload, skills: Array(31).fill('x') }, { ...draftPayload, salaryMin: -1 },
+    { ...draftPayload, salaryMin: 90000, salaryMax: 80000 }, { ...draftPayload, workplace: 'SPACE' },
+    { ...draftPayload, employmentType: 'TEMPORARY' }, { ...draftPayload, applicationDeadline: 'not-a-date' }
+  ];
+  for (const invalid of invalidJobBodies) assert.equal((await request('POST', '/api/jobs', hirer.cookie, invalid)).status, 400);
+  assert.equal((await request('PATCH', `/api/jobs/${draft._id}`, hirer.cookie, {})).status, 400);
+  assert.equal((await request('PATCH', `/api/jobs/${draft._id}`, hirer.cookie, { title: '  ' })).status, 400);
+  assert.equal((await request('PATCH', '/api/jobs/not-an-object-id', hirer.cookie, { title: 'x' })).status, 404);
+  assert.equal((await request('DELETE', '/api/jobs/not-an-object-id', hirer.cookie)).status, 404);
+  assert.equal((await request('POST', '/api/jobs', hirer.cookie, { ...draftPayload, status: 'PAUSED' })).status, 400);
+  assert.equal((await request('PATCH', `/api/jobs/${draft._id}`, hirer.cookie, { status: 'REMOVED' })).status, 400);
+  assert.equal((await request('PATCH', `/api/jobs/${draft._id}`, secondCandidate.cookie, { title: 'Takeover' })).status, 404);
+  assert.equal((await request('DELETE', `/api/jobs/${draft._id}`, secondCandidate.cookie)).status, 404);
+
+  const editTargetResponse = await request('POST', '/api/jobs', hirer.cookie, { ...draftPayload, title: 'Another draft title', description: 'Separate draft text' });
+  assert.equal(editTargetResponse.status, 201);
+  const editTarget = (await editTargetResponse.json()).data;
+  const editIntoDuplicate = await request('PATCH', `/api/jobs/${editTarget._id}`, hirer.cookie, { title: draftPayload.title, description: draftPayload.description });
+  assert.equal(editIntoDuplicate.status, 409);
+  const metadataEdit = await request('PATCH', `/api/jobs/${editTarget._id}`, hirer.cookie, { salaryMin: 50000 });
+  assert.equal(metadataEdit.status, 200);
+  const identityEdit = await request('PATCH', `/api/jobs/${editTarget._id}`, hirer.cookie, { title: 'A third distinct draft title' });
+  assert.equal(identityEdit.status, 200);
+  assert.equal((await request('DELETE', `/api/jobs/${editTarget._id}`, hirer.cookie)).status, 200);
+
+  const legacyPayload = { title: 'Legacy duplicate guard', description: 'Created before duplicate keys', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' };
+  const legacyJob = await Job.create({ ...legacyPayload, hirerId: hirer.me.user.id, status: 'PUBLISHED' });
+  const legacyCollision = await request('POST', '/api/jobs', hirer.cookie, legacyPayload);
+  assert.equal(legacyCollision.status, 409, 'legacy posts without duplicate keys still block duplicate creation');
+  await legacyJob.deleteOne();
+
+  const racePayload = { title: 'Concurrent duplicate guard', description: 'Racing requests', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' };
+  const raceResults = await Promise.all([
+    request('POST', '/api/jobs', hirer.cookie, racePayload), request('POST', '/api/jobs', hirer.cookie, racePayload)
+  ]);
+  assert.deepEqual(raceResults.map(response => response.status).sort(), [201, 409]);
+  const raceCreated = await raceResults.find(response => response.status === 201).json();
+  assert.equal(await Job.countDocuments({ hirerId: hirer.me.user.id, title: racePayload.title }), 1);
+  assert.equal((await request('PATCH', `/api/jobs/${raceCreated.data._id}`, hirer.cookie, { status: 'CLOSED' })).status, 200);
+
   const draftEdit = await fetch(`${baseUrl}/api/jobs/${draft._id}`, {
     method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Edited Journey Draft' })
   });
@@ -111,6 +203,9 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const draftDelete = await fetch(`${baseUrl}/api/jobs/${draft._id}`, { method: 'DELETE', headers: { cookie: hirer.cookie } });
   assert.equal(draftDelete.status, 200);
   assert.equal((await draftDelete.json()).data.deleted, true);
+  const afterDraftDelete = await request('POST', '/api/jobs', hirer.cookie, draftPayload);
+  assert.equal(afterDraftDelete.status, 201, 'deleting a draft releases its duplicate reservation');
+  assert.equal((await request('DELETE', `/api/jobs/${(await afterDraftDelete.json()).data._id}`, hirer.cookie)).status, 200);
 
   const jobResponse = await fetch(`${baseUrl}/api/jobs`, {
     method: 'POST', headers: { cookie: hirer.cookie, 'content-type': 'application/json' },
@@ -119,13 +214,18 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(jobResponse.status, 201);
   const job = (await jobResponse.json()).data;
   assert.equal(job.status, 'PUBLISHED');
+  assert.equal((await request('DELETE', `/api/jobs/${job._id}`, hirer.cookie)).status, 409);
+  const publishedDuplicate = await request('POST', '/api/jobs', hirer.cookie, { title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', status: 'DRAFT' });
+  assert.equal(publishedDuplicate.status, 409, 'published jobs block matching drafts');
   const hirerJobs = await fetch(`${baseUrl}/api/jobs/mine`, { headers: { cookie: hirer.cookie } });
   assert.equal(hirerJobs.status, 200);
-  assert.equal((await hirerJobs.json()).count, 1);
+  assert.equal((await hirerJobs.json()).count, 2, 'owned list includes the saved draft and published post');
   const pauseJob = await fetch(`${baseUrl}/api/jobs/${job._id}`, {
     method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'PAUSED' })
   });
   assert.equal(pauseJob.status, 200);
+  const pausedDuplicate = await request('POST', '/api/jobs', hirer.cookie, { title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' });
+  assert.equal(pausedDuplicate.status, 409, 'paused jobs retain their duplicate reservation');
   assert.equal((await (await fetch(`${baseUrl}/api/jobs/${job._id}`)).json()).error.code, 'NOT_FOUND');
   const resumeJob = await fetch(`${baseUrl}/api/jobs/${job._id}`, {
     method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'PUBLISHED' })
@@ -191,7 +291,6 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(await Notification.countDocuments({ recipientId: candidate.me.user.id, type: 'APPLICATION_STATUS_CHANGED' }), 3);
   assert.equal(await ApplicationStatusHistory.countDocuments({ applicationId: application._id }), 4);
 
-  const secondCandidate = await login('candidate2');
   const secondApplicationResponse = await fetch(`${baseUrl}/api/jobs/${job._id}/applications`, {
     method: 'POST', headers: { cookie: secondCandidate.cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ resumeUrl: 'https://example.test/second-resume.pdf' })
@@ -209,10 +308,37 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
     method: 'PATCH', headers: { cookie: hirer.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ status: 'CLOSED' })
   });
   assert.equal(closeJob.status, 200);
+  const repost = await request('POST', '/api/jobs', hirer.cookie, { title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' });
+  assert.equal(repost.status, 201, 'closing a job releases its duplicate reservation');
+  const repostedJob = (await repost.json()).data;
+  assert.equal((await request('PATCH', `/api/jobs/${job._id}`, hirer.cookie, { status: 'PUBLISHED' })).status, 409, 'a closed job cannot reopen while its repost is active');
+  assert.equal((await request('PATCH', `/api/jobs/${repostedJob._id}`, hirer.cookie, { status: 'CLOSED' })).status, 200);
+  const repostAfterClose = await request('POST', '/api/jobs', hirer.cookie, { title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' });
+  assert.equal(repostAfterClose.status, 201);
+  assert.equal((await request('DELETE', `/api/jobs/${(await repostAfterClose.json()).data._id}`, hirer.cookie)).status, 200);
   assert.equal((await (await fetch(`${baseUrl}/api/jobs?q=Journey%20Test`)).json()).count, 0);
 
   const admin = await login('admin');
   assert.equal(admin.me.user.accountRole, 'ADMIN');
+  assert.equal((await request('GET', '/api/admin/overview', candidate.cookie)).status, 403);
+  assert.equal((await request('PATCH', '/api/admin/jobs/not-an-object-id', admin.cookie, { status: 'REMOVED' })).status, 404);
+  assert.equal((await request('PATCH', `/api/admin/jobs/${job._id}`, admin.cookie, null)).status, 400);
+  const adminDuplicateFixture = { title: 'Admin duplicate check', description: 'Admin lifecycle', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME' };
+  const adminLegacyActive = await Job.create({ ...adminDuplicateFixture, hirerId: hirer.me.user.id, status: 'PUBLISHED' });
+  const adminLegacyDraft = await Job.create({ ...adminDuplicateFixture, hirerId: hirer.me.user.id, status: 'DRAFT' });
+  assert.equal((await request('PATCH', `/api/admin/jobs/${adminLegacyActive._id}`, admin.cookie, { flagged: true })).status, 200, 'flag-only moderation remains available for legacy duplicate posts');
+  const adminPublishDuplicate = await request('PATCH', `/api/admin/jobs/${adminLegacyDraft._id}`, admin.cookie, { status: 'PUBLISHED' });
+  assert.equal(adminPublishDuplicate.status, 409, 'admin publishing cannot bypass duplicate checks for legacy jobs');
+  await Promise.all([adminLegacyActive.deleteOne(), adminLegacyDraft.deleteOne()]);
+
+  const adminRemovalSeedResponse = await request('POST', '/api/jobs', hirer.cookie, { ...adminDuplicateFixture, title: 'Admin removal frees duplicate' });
+  assert.equal(adminRemovalSeedResponse.status, 201);
+  const adminRemovalSeed = (await adminRemovalSeedResponse.json()).data;
+  assert.equal((await request('PATCH', `/api/admin/jobs/${adminRemovalSeed._id}`, admin.cookie, { status: 'REMOVED' })).status, 200);
+  const afterAdminRemoval = await request('POST', '/api/jobs', hirer.cookie, { ...adminDuplicateFixture, title: 'Admin removal frees duplicate' });
+  assert.equal(afterAdminRemoval.status, 201, 'admin removal releases the duplicate reservation');
+  assert.equal((await request('DELETE', `/api/jobs/${(await afterAdminRemoval.json()).data._id}`, hirer.cookie)).status, 200);
+
   const overviewResponse = await fetch(`${baseUrl}/api/admin/overview`, { headers: { cookie: admin.cookie } });
   assert.equal(overviewResponse.status, 200);
   assert.equal(overviewResponse.headers.get('cache-control'), 'no-store');
@@ -231,7 +357,7 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   });
   assert.equal(selfChange.status, 400);
   const closedJobs = await fetch(`${baseUrl}/api/admin/jobs?q=Journey%20Test&status=CLOSED`, { headers: { cookie: admin.cookie } });
-  assert.equal((await closedJobs.json()).count, 1);
+  assert.equal((await closedJobs.json()).count, 2);
   const report = await Report.create({ reporterId: secondCandidate.me.user.id, jobId: job._id, reason: 'TEST', details: 'Synthetic moderation fixture', status: 'OPEN' });
   const reports = await fetch(`${baseUrl}/api/admin/reports?status=OPEN`, { headers: { cookie: admin.cookie } });
   assert.equal((await reports.json()).count, 1);

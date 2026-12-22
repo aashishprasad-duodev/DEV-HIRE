@@ -50,6 +50,7 @@ erDiagram
       string location
       enum workplace "REMOTE|HYBRID|ONSITE"
       enum employment_type "FULL_TIME|PART_TIME|CONTRACT|INTERNSHIP"
+      string duplicate_key "server-generated normalized core job identity; absent after close/removal"
       int salary_min
       int salary_max
       string currency
@@ -119,6 +120,8 @@ erDiagram
 ```
 
 ## Important constraints
+
+`JOBS` has a partial unique index on `(hirer_id, duplicate_key)` when `duplicate_key` is a string. The key is derived from normalized title, description, location, workplace, and employment type. Active drafts, published posts, and paused posts reserve the key. Closed and removed posts clear it so the hirer can repost later. The API also checks older records that have no key yet.
 
 - `USERS.account_role` is limited to `USER` and `ADMIN`; HIRER is a capability derived from job-posting behavior and represented by `is_hirer`.
 - `JOBS.hirer_id` references a user who has `is_hirer = true` after creation succeeds. The transaction that creates the first job should set this flag.

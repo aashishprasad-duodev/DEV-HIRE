@@ -84,6 +84,7 @@ The same person may be both a candidate and a hirer. `is_hirer` should be derive
 - Update/edit job details.
 - Delete draft posts; archive/close published posts to preserve history.
 - Status update: draft, published, paused, closed.
+- Prevent one hirer from posting the same normalized job more than once while a matching draft, published, or paused post is active. Closing/removing a post or deleting its draft releases the duplicate restriction; a different hirer may post the same details.
 - Applicant list and application status update for each own job.
 
 ### Admin panel

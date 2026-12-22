@@ -1,6 +1,8 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { Application, AuditLog, Job, Report, User } from './models.js';
 import { requireAdmin } from './auth.js';
+import { ACTIVE_JOB_STATUSES, duplicateJobKey, findDuplicateJob, isDuplicateJobError } from './job-duplicates.js';
 
 export function createAdminRouter() {
   const router = express.Router();
@@ -53,22 +55,37 @@ export function createAdminRouter() {
 });
   router.patch('/api/admin/jobs/:id', requireAdmin, async (req, res, next) => {
   try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Moderation details must be a JSON object' } });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
     const changes = {};
     if (req.body.status !== undefined) {
-      if (!['PUBLISHED','PAUSED','CLOSED','REMOVED'].includes(req.body.status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'Moderation status must be PUBLISHED, PAUSED, CLOSED, or REMOVED' } });
-      changes.status = req.body.status;
-      if (req.body.status === 'PUBLISHED') changes.publishedAt = new Date();
+      const status = String(req.body.status).toUpperCase();
+      if (!['PUBLISHED','PAUSED','CLOSED','REMOVED'].includes(status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'Moderation status must be PUBLISHED, PAUSED, CLOSED, or REMOVED' } });
+      changes.status = status;
+      if (status === 'PUBLISHED') changes.publishedAt = new Date();
     }
     if (req.body.flagged !== undefined) {
       if (typeof req.body.flagged !== 'boolean') return res.status(400).json({ error: { code: 'INVALID_FLAG', message: 'Flagged must be true or false' } });
       changes.flagged = req.body.flagged;
     }
     if (!Object.keys(changes).length) return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Provide a moderation status or flag state' } });
-    const data = await Job.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true }).lean();
-    if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+    const job = await Job.findById(req.params.id);
+    if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
+    Object.assign(job, changes);
+    if (changes.status !== undefined) {
+      if (ACTIVE_JOB_STATUSES.includes(job.status)) {
+        job.duplicateKey = duplicateJobKey(job);
+        if (await findDuplicateJob({ hirerId: job.hirerId, key: job.duplicateKey, excludeId: job._id })) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'This job duplicates another active post from the same hirer' } });
+      } else job.duplicateKey = undefined;
+    }
+    await job.save();
+    const data = job.toObject();
     await auditAdminAction(req, 'JOB_MODERATED', 'Job', data._id, changes);
     res.json({ data });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (isDuplicateJobError(error)) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'This job duplicates another active post from the same hirer' } });
+    next(error);
+  }
 });
   router.get('/api/admin/reports', requireAdmin, async (req, res, next) => {
   try {

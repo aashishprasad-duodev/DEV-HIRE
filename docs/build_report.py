@@ -241,5 +241,38 @@ doc.add_heading('14. Current release checklist', 1)
 p('Milestones 1 through 5 are complete. Milestone 6 has code quality checks and operating documentation complete, while production alert delivery and backup/restore verification remain open. Milestone 7 records production deployment, repository connection, Atlas readiness, callback registration, trusted-proxy cookie handling, and production Google sign-in/profile/session/logout checks as complete. Remaining items include storing all secret values as encrypted Vercel Secret values, creating a staging deployment, reviewing and verifying rollback, and defining a v1.1 feedback backlog. The production site and database readiness endpoint are available.')
 p('The detailed release state is in milestones.html. The current deployment and operating steps are in docs/OPERATIONS.md. No credential value, account secret, or authenticator code is included in this report.')
 
+doc.add_heading('15. Duplicate job posting guard and edge-case audit', 1)
+p('A hirer can now have only one active post with the same normalized title, description, location, workplace, and employment type. Draft, published, and paused jobs reserve that identity. Closing or removing a job, or deleting a draft, releases it. Salary, currency, experience, and skills remain editable without allowing a duplicate post. Different hirers may publish the same details.')
+p('The server normalizes whitespace, case, and Unicode before hashing the job identity. A partial unique MongoDB index on hirerId and duplicateKey makes concurrent requests safe. The API also searches older jobs that do not have a duplicate key yet, so the new rule applies immediately without rewriting or deleting old records.')
+code("""export function duplicateJobKey(job) {
+  const identity = [
+    canonicalText(job.title),
+    canonicalText(job.description),
+    canonicalText(job.location),
+    canonicalText(job.workplace).toUpperCase(),
+    canonicalText(job.employmentType).toUpperCase()
+  ];
+  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+
+job.index({ hirerId: 1, duplicateKey: 1 }, {
+  unique: true,
+  partialFilterExpression: { duplicateKey: { $type: 'string' } },
+  name: 'unique_active_job_content_per_hirer'
+});""")
+code("""const duplicateKey = duplicateJobKey(input);
+if (await findDuplicateJob({ hirerId: req.user.id, key: duplicateKey })) {
+  return res.status(409).json({
+    error: { code: 'DUPLICATE_JOB', message: 'You already have an active job post with these details' }
+  });
+}""")
+code("""const raceResults = await Promise.all([
+  request('POST', '/api/jobs', hirer.cookie, racePayload),
+  request('POST', '/api/jobs', hirer.cookie, racePayload)
+]);
+assert.deepEqual(raceResults.map(response => response.status).sort(), [201, 409]);""")
+p('The audit checks 50 cases, including Unicode and whitespace variants, attempts to spoof the server key, legacy records, concurrent submissions, edits into duplicates, admin moderation, owner boundaries, lifecycle changes, and malformed input. All 50 passed in the isolated MongoDB journey test. The full server suite passed 6 of 6 tests, and the Vite production build succeeded. The detailed case-by-case checklist is docs/EDGE-CASE-AUDIT.md.')
+figure('vercel-production-screenshot.png', 'Figure 7. Production DEV-HIRE interface screenshot. Duplicate rejection and concurrent writes were verified through the isolated API journey test.')
+
 doc.save(OUT)
 print(OUT)

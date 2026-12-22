@@ -23,7 +23,7 @@ The DEV-HIRE Google Cloud project has a web client with the local callback `http
 
 By default, a first successful Google sign-in creates a USER account and profile. A verified email on the server-side `ADMIN_EMAILS` allowlist receives the ADMIN role. Profile edits use the signed-in session.
 
-Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, the OAuth-to-job-to-application-to-admin journey, and API security headers. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
+Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, the OAuth-to-job-to-application-to-admin journey, duplicate job posting protections, and API security headers. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward. The [50-case posting edge-case audit](docs/EDGE-CASE-AUDIT.md) records each case and its expected result.
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the product and release roadmap. Production deployment and Google sign-in are live; staging, encrypted storage for all secret variables, monitoring/backup setup, and rollback verification remain.
 

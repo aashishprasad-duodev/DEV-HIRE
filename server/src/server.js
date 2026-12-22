@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } from './models.js';
 import { configureAuth, requireUser } from './auth.js';
 import { createAdminRouter } from './admin-router.js';
+import { ACTIVE_JOB_STATUSES, duplicateJobKey, findDuplicateJob, isDuplicateJobError } from './job-duplicates.js';
 
 export function createApp(authOptions) {
 const app = express();
@@ -164,47 +165,70 @@ app.get('/api/jobs/:id/applications', requireUser, async (req, res, next) => {
 });
 const jobFields = ['title', 'description', 'location', 'workplace', 'employmentType', 'salaryMin', 'salaryMax', 'currency', 'experienceYears', 'skills', 'applicationDeadline'];
 function jobInput(body, partial = false) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Job details must be a JSON object'), { status: 400 });
   const input = {};
   for (const field of jobFields) if (body[field] !== undefined) input[field] = body[field];
   if (!partial && (!input.title || !input.description || !input.location || !input.workplace || !input.employmentType)) throw Object.assign(new Error('Title, description, location, workplace, and employment type are required'), { status: 400 });
-  if (input.title && (typeof input.title !== 'string' || input.title.trim().length > 120)) throw Object.assign(new Error('Title must be 120 characters or fewer'), { status: 400 });
-  if (input.description && (typeof input.description !== 'string' || input.description.trim().length > 10000)) throw Object.assign(new Error('Description must be 10,000 characters or fewer'), { status: 400 });
+  for (const field of ['title', 'description', 'location']) if (input[field] !== undefined && (typeof input[field] !== 'string' || !input[field].trim())) throw Object.assign(new Error(`${field} must be a non-empty string`), { status: 400 });
+  for (const field of ['workplace', 'employmentType']) if (input[field] !== undefined && (typeof input[field] !== 'string' || !input[field].trim())) throw Object.assign(new Error(`${field} must be a non-empty string`), { status: 400 });
+  if (input.workplace !== undefined) input.workplace = typeof input.workplace === 'string' ? input.workplace.toUpperCase() : input.workplace;
+  if (input.employmentType !== undefined) input.employmentType = typeof input.employmentType === 'string' ? input.employmentType.toUpperCase() : input.employmentType;
+  if (input.title && input.title.trim().length > 120) throw Object.assign(new Error('Title must be 120 characters or fewer'), { status: 400 });
+  if (input.description && input.description.trim().length > 10000) throw Object.assign(new Error('Description must be 10,000 characters or fewer'), { status: 400 });
   if (input.skills !== undefined && (!Array.isArray(input.skills) || input.skills.length > 30 || input.skills.some(skill => typeof skill !== 'string' || skill.length > 40))) throw Object.assign(new Error('Skills must be a list of up to 30 short labels'), { status: 400 });
-  for (const field of ['salaryMin', 'salaryMax', 'experienceYears']) if (input[field] !== undefined && (!Number.isFinite(Number(input[field])) || Number(input[field]) < 0)) throw Object.assign(new Error(`${field} must be a non-negative number`), { status: 400 });
+  for (const field of ['salaryMin', 'salaryMax', 'experienceYears']) if (input[field] !== undefined && (input[field] === null || input[field] === '' || !Number.isFinite(Number(input[field])) || Number(input[field]) < 0)) throw Object.assign(new Error(`${field} must be a non-negative number`), { status: 400 });
   if (input.salaryMin != null && input.salaryMax != null && Number(input.salaryMin) > Number(input.salaryMax)) throw Object.assign(new Error('Minimum salary cannot exceed maximum salary'), { status: 400 });
   if (input.workplace && !['REMOTE', 'HYBRID', 'ONSITE'].includes(input.workplace)) throw Object.assign(new Error('Invalid workplace'), { status: 400 });
   if (input.employmentType && !['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERNSHIP'].includes(input.employmentType)) throw Object.assign(new Error('Invalid employment type'), { status: 400 });
   if (input.applicationDeadline && Number.isNaN(Date.parse(input.applicationDeadline))) throw Object.assign(new Error('Invalid application deadline'), { status: 400 });
-  if (input.title) input.title = input.title.trim();
-  if (input.location) input.location = input.location.trim();
+  if (input.title !== undefined) input.title = input.title.trim();
+  if (input.description !== undefined) input.description = input.description.trim();
+  if (input.location !== undefined) input.location = input.location.trim();
   return input;
 }
 app.post('/api/jobs', requireUser, async (req, res, next) => {
   try {
     const input = jobInput(req.body);
-    const status = req.body.status || 'DRAFT';
+    const status = String(req.body.status || 'DRAFT').toUpperCase();
     if (!['DRAFT', 'PUBLISHED'].includes(status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'New jobs can start as DRAFT or PUBLISHED' } });
-    const data = await Job.create({ ...input, hirerId: req.user.id, status, ...(status === 'PUBLISHED' ? { publishedAt: new Date() } : {}) });
+    const duplicateKey = duplicateJobKey(input);
+    if (await findDuplicateJob({ hirerId: req.user.id, key: duplicateKey })) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'You already have an active job post with these details' } });
+    const data = await Job.create({ ...input, hirerId: req.user.id, duplicateKey, status, ...(status === 'PUBLISHED' ? { publishedAt: new Date() } : {}) });
     await User.updateOne({ _id: req.user.id }, { isHirer: true });
     res.status(201).json({ data });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (isDuplicateJobError(error)) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'You already have an active job post with these details' } });
+    next(error);
+  }
 });
 app.patch('/api/jobs/:id', requireUser, async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
     const job = await Job.findById(req.params.id);
     if (!job || String(job.hirerId) !== String(req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
     const changes = jobInput(req.body, true);
+    if (!Object.keys(changes).length && req.body.status === undefined) return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Provide at least one job field to update' } });
     if (req.body.status !== undefined) {
-      if (!['DRAFT', 'PUBLISHED', 'PAUSED', 'CLOSED'].includes(req.body.status)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'Invalid job status' } });
-      changes.status = req.body.status;
-      if (req.body.status === 'PUBLISHED' && !job.publishedAt) changes.publishedAt = new Date();
+      const nextStatus = String(req.body.status).toUpperCase();
+      if (!['DRAFT', 'PUBLISHED', 'PAUSED', 'CLOSED'].includes(nextStatus)) return res.status(400).json({ error: { code: 'INVALID_STATUS', message: 'Invalid job status' } });
+      changes.status = nextStatus;
+      if (nextStatus === 'PUBLISHED' && !job.publishedAt) changes.publishedAt = new Date();
     }
-    Object.assign(job, changes); await job.save();
+    Object.assign(job, changes);
+    if (ACTIVE_JOB_STATUSES.includes(job.status)) {
+      job.duplicateKey = duplicateJobKey(job);
+      if (await findDuplicateJob({ hirerId: job.hirerId, key: job.duplicateKey, excludeId: job._id })) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'You already have an active job post with these details' } });
+    } else job.duplicateKey = undefined;
+    await job.save();
     res.json({ data: job });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (isDuplicateJobError(error)) return res.status(409).json({ error: { code: 'DUPLICATE_JOB', message: 'You already have an active job post with these details' } });
+    next(error);
+  }
 });
 app.delete('/api/jobs/:id', requireUser, async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
     const job = await Job.findById(req.params.id);
     if (!job || String(job.hirerId) !== String(req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Job not found' } });
     if (job.status !== 'DRAFT') return res.status(409).json({ error: { code: 'JOB_NOT_DRAFT', message: 'Only draft jobs can be deleted; close published jobs instead' } });
@@ -219,10 +243,13 @@ app.use((error, _req, res, _next) => {
 return app;
 }
 
-export function connectDatabase(uri = process.env.MONGODB_URI) {
+let jobIndexPromise;
+export async function connectDatabase(uri = process.env.MONGODB_URI) {
   if (!uri) throw new Error('MONGODB_URI is required');
-  if (mongoose.connection.readyState === 1) return Promise.resolve(mongoose.connection);
-  return mongoose.connect(uri);
+  if (mongoose.connection.readyState !== 1) await mongoose.connect(uri);
+  if (!jobIndexPromise) jobIndexPromise = Job.createIndexes().catch(error => { jobIndexPromise = undefined; throw error; });
+  await jobIndexPromise;
+  return mongoose.connection;
 }
 
 const port = Number(process.env.PORT || 5000);

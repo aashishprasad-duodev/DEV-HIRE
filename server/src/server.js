@@ -17,12 +17,26 @@ app.get('/api/jobs', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().slice(0, 100);
     const filter = { status: 'PUBLISHED' };
+    const location = String(req.query.location || '').trim().slice(0, 100);
+    const workplace = String(req.query.workplace || '').toUpperCase();
+    const employmentType = String(req.query.employmentType || '').toUpperCase();
+    const minSalary = req.query.minSalary === undefined ? undefined : Number(req.query.minSalary);
+    const minExperience = req.query.minExperience === undefined ? undefined : Number(req.query.minExperience);
+    const postedWithin = Number(req.query.postedWithin || 0);
+    const page = Math.max(1, Number.parseInt(req.query.page || '1', 10) || 1);
+    const limit = Math.min(20, Math.max(1, Number.parseInt(req.query.limit || '9', 10) || 9));
+    if (location) filter.location = new RegExp(location.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    if (workplace && ['REMOTE', 'HYBRID', 'ONSITE'].includes(workplace)) filter.workplace = workplace;
+    if (employmentType && ['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERNSHIP'].includes(employmentType)) filter.employmentType = employmentType;
+    if (Number.isFinite(minSalary) && minSalary >= 0) filter.salaryMax = { $gte: minSalary };
+    if (Number.isFinite(minExperience) && minExperience >= 0) filter.experienceYears = { $lte: minExperience };
+    if ([1, 7, 30].includes(postedWithin)) filter.createdAt = { $gte: new Date(Date.now() - postedWithin * 86400000) };
     if (q) {
       const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [{ title: new RegExp(escaped, 'i') }, { location: new RegExp(escaped, 'i') }];
+      filter.$or = [{ title: new RegExp(escaped, 'i') }, { location: new RegExp(escaped, 'i') }, { skills: new RegExp(escaped, 'i') }];
     }
-    const jobs = await Job.find(filter).sort({ createdAt: -1 }).limit(50).lean();
-    res.json({ data: jobs, count: jobs.length });
+    const [data, count] = await Promise.all([Job.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Job.countDocuments(filter)]);
+    res.json({ data, count, page, limit, pages: Math.ceil(count / limit) });
   } catch (error) { next(error); }
 });
 const jobFields = ['title', 'description', 'location', 'workplace', 'employmentType', 'salaryMin', 'salaryMax', 'currency', 'experienceYears', 'skills', 'applicationDeadline'];

@@ -2,6 +2,7 @@
   "name": "dev-hire",
   "private": true,
   "engines": {"node": "22.x"},
-  "scripts": {"dev": "concurrently \"npm run server\" \"npm run client\"", "server": "npm --prefix server run dev", "client": "npm --prefix client run dev", "build": "npm --prefix client run build", "vercel-build": "npm ci --prefix server && npm ci --prefix client && npm run build"},
+  "scripts": {"dev": "concurrently \"npm run server\" \"npm run client\"", "server": "npm --prefix server run dev", "client": "npm --prefix client run dev", "build": "npm --prefix client run build", "vercel-build": "npm ci && npm ci --prefix server && npm ci --prefix client && npm run build"},
+  "dependencies": {"connect-mongo": "^6.0.0", "cors": "^2.8.5", "dotenv": "^16.4.7", "express": "^4.21.2", "express-session": "^1.19.0", "mongoose": "^8.9.5", "passport": "^0.7.0", "passport-google-oauth20": "^2.0.0"},
   "devDependencies": {"concurrently": "^9.1.2"}
 }

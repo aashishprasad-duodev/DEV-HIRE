@@ -15,7 +15,7 @@ DEV-HIRE is a MERN job portal in development. The current build contains a React
 
 ## Status
 
-The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Role authorization and the OAuth-to-admin journey have automated coverage; accessibility/responsive/security/performance checks and deployment readiness remain in progress. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) for conventions.
+The foundation, identity, job discovery/posting, application, and admin milestones are implemented. Google OAuth was verified locally with sign-in, default USER/profile creation, session persistence, profile save, and logout. The OAuth client remains in Google's testing mode, so only configured test users can sign in. Candidate job details and applications include resume/cover note submission, candidate withdrawal, owner-only applicant review, status changes, status history, and recipient notifications. The separate admin panel supports user and role management, job moderation, reports, and audit history. Role authorization and the OAuth-to-admin journey have automated coverage; targeted accessibility/responsive/security/performance hardening is complete. Operations documentation covers JSON error/request logs, health checks, deployment, MongoDB backup/restore, monitoring configuration, and rollback. Production hosting, alert delivery, and managed backups still require setup in the selected hosting accounts. Database setup and seed scripts require a running MongoDB instance. See [API.md](API.md) and the [operations runbook](docs/OPERATIONS.md).
 
 ## Google OAuth setup
 
@@ -25,7 +25,7 @@ After configuration, a first successful Google sign-in creates a USER account an
 
 Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, the OAuth-to-job-to-application-to-admin journey, and API security headers. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
 
-See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 6 quality hardening and Milestone 7 launch remain.
+See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 7 launch remains.
 
 The [implementation report](DEV-HIRE-Implementation-Report.docx) records the build steps, code examples, screenshots, verification evidence, and remaining work.
 

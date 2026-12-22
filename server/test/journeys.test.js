@@ -49,10 +49,17 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
     await app.locals.sessionStore.close();
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const live = await fetch(`${baseUrl}/api/health/live`);
+  assert.equal(live.status, 200);
+  assert.equal((await live.json()).status, 'ok');
+  const ready = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(ready.status, 200);
+  assert.equal((await ready.json()).database, 'connected');
 
   async function login(identity) {
     const start = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
     assert.equal(start.status, 302);
+    assert.match(start.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
     assert.equal(start.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(start.headers.get('x-frame-options'), 'DENY');
     assert.equal(start.headers.get('referrer-policy'), 'no-referrer');

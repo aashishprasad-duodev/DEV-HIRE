@@ -183,7 +183,19 @@ p('The complete server suite now contains 6 passing tests, including the HTTP jo
 doc.add_heading('10. Milestone 6: accessibility, responsive layout, security, and performance', 1)
 p('The page shell now declares English language, viewport sizing, a descriptive title, and page description. Navigation actions are real buttons with current-page state, search fields have accessible names and search landmarks, admin sections expose tab semantics, and visible keyboard focus and reduced-motion preferences are supported. Mobile CSS stacks job cards and filters, keeps navigation scrollable, constrains the applicant panel to the viewport, and adjusts the search and admin controls at 760px and 420px breakpoints. The desktop page was inspected in Chrome; a device-emulated mobile screenshot was not available in this pass.')
 p('The API disables the Express signature and sends nosniff, frame denial, no-referrer, restrictive permissions, and API-only content security policy headers. Authentication and admin responses are no-store, with HSTS enabled only in production. The end-to-end journey test asserts these response headers. Frontend fonts now use the local system stack, avoiding a render-blocking Google Fonts request. The latest client build emitted a 253.36 kB JavaScript bundle (77.32 kB gzip) and 11.92 kB CSS (3.10 kB gzip). No automated WCAG audit or lab performance score has been run, so this records targeted checks rather than a formal accessibility/performance certification.')
-p('The third Quality checklist item is complete for the concrete changes and checks above. Production device testing, a formal accessibility audit, and deployment operations remain for later work.')
+p('The third Quality checklist item is complete for the concrete changes and checks above. Production device testing and a formal accessibility audit remain outside these targeted checks.')
+
+doc.add_heading('11. Milestone 6: operational readiness', 1)
+p('The API emits JSON request records with a generated request ID, method, path without query parameters, status, and duration. Error records include the request ID and error summary; stack traces are omitted in production. The response X-Request-Id can correlate a support report with host logs. Separate liveness and database readiness endpoints allow the platform to detect process and database failures. SIGTERM and SIGINT close the HTTP server and MongoDB connection cleanly.')
+code("""app.get('/api/health/ready', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({
+    service: 'DEV-HIRE API',
+    status: ready ? 'ok' : 'unavailable'
+  });
+});""")
+p('docs/OPERATIONS.md documents Node 22 deployment, secret and OAuth configuration, HTTPS and CORS, health checks, log-drain alerts, backup retention, restore drills, smoke checks, and rollback. It includes mongodump/mongorestore examples for local operations and recommends managed encrypted snapshots and point-in-time recovery in production. The repository does not claim that a hosting vendor, backup schedule, or alert destination has already been provisioned; those account-level launch tasks remain in Milestone 7.')
+p('The final Quality checkbox is checked. Operational notes are also linked from README.md.')
 
 doc.save(OUT)
 print(OUT)

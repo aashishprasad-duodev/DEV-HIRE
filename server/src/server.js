@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import morgan from 'morgan';
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } from './models.js';
 import { configureAuth, requireUser } from './auth.js';
@@ -23,10 +23,28 @@ app.use((req, res, next) => {
 });
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json({ limit: '1mb' }));
-app.use(morgan('dev'));
+app.use((req, res, next) => {
+  req.requestId = randomUUID();
+  res.setHeader('X-Request-Id', req.requestId);
+  const startedAt = Date.now();
+  res.on('finish', () => console.info(JSON.stringify({
+    level: res.statusCode >= 500 ? 'error' : 'info', event: 'http_request',
+    requestId: req.requestId, method: req.method, path: req.path,
+    status: res.statusCode, durationMs: Date.now() - startedAt
+  })));
+  next();
+});
 configureAuth(app, authOptions);
 app.use(createAdminRouter());
-app.get('/api/health', (_req, res) => res.json({ service: 'DEV-HIRE API', status: mongoose.connection.readyState === 1 ? 'ok' : 'unavailable' }));
+app.get('/api/health/live', (_req, res) => res.json({ service: 'DEV-HIRE API', status: 'ok' }));
+app.get('/api/health/ready', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ service: 'DEV-HIRE API', status: ready ? 'ok' : 'unavailable', database: ready ? 'connected' : 'disconnected' });
+});
+app.get('/api/health', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ service: 'DEV-HIRE API', status: ready ? 'ok' : 'unavailable' });
+});
 app.get('/api/jobs', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().slice(0, 100);
@@ -194,7 +212,7 @@ app.delete('/api/jobs/:id', requireUser, async (req, res, next) => {
 });
 app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } }));
 app.use((error, _req, res, _next) => {
-  console.error(error);
+  console.error(JSON.stringify({ level: 'error', event: 'request_error', requestId: _req.requestId, method: _req.method, path: _req.path, status: error.status || 500, name: error.name, message: error.message, stack: process.env.NODE_ENV === 'production' ? undefined : error.stack }));
   res.status(error.status || 500).json({ error: { code: error.status ? 'INVALID_INPUT' : 'INTERNAL_ERROR', message: error.status ? error.message : 'Unexpected server error' } });
 });
 return app;
@@ -202,7 +220,20 @@ return app;
 
 const port = Number(process.env.PORT || 5000);
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  let httpServer;
+  let stopping = false;
+  const shutdown = signal => {
+    if (stopping) return;
+    stopping = true;
+    console.info(JSON.stringify({ level: 'info', event: 'shutdown_started', signal }));
+    const closeDatabase = () => mongoose.disconnect().finally(() => { process.exitCode = 0; });
+    if (httpServer) httpServer.close(closeDatabase);
+    else closeDatabase();
+    setTimeout(() => { console.error(JSON.stringify({ level: 'error', event: 'shutdown_timeout' })); process.exit(1); }, 10000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
   mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire')
-    .then(() => createApp().listen(port, () => console.log(`DEV-HIRE API running on ${port}`)))
-    .catch(error => { console.error('MongoDB connection failed:', error.message); process.exitCode = 1; });
+    .then(() => { httpServer = createApp().listen(port, () => console.info(JSON.stringify({ level: 'info', event: 'server_started', port }))); })
+    .catch(error => { console.error(JSON.stringify({ level: 'fatal', event: 'database_startup_failed', message: error.message })); process.exitCode = 1; });
 }

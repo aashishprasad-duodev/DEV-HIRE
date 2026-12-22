@@ -16,7 +16,7 @@ This runbook covers the current Express and MongoDB application. Production is d
 
 The repository includes `vercel.json` and `api/index.js` for Vercel's managed Node.js function runtime. The root `package.json` selects Node.js 22.x to match CI. The production project uses the DEV-HIRE Git repository, repository root, no framework preset, build command `npm run vercel-build`, and output directory `client/dist`. The build script installs the locked server and client dependencies before creating the Vite output. The API function keeps a warm MongoDB connection and returns a generic 503 when the database is unavailable. In production, the Express app trusts Vercel's single proxy hop so HTTPS session cookies work during Google's OAuth state round trip.
 
-The Vercel production environment has `MONGODB_URI`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, and `ADMIN_EMAILS`. `MONGODB_URI` is stored as a Secret and comes from the Atlas integration. The Google callback URI is `https://dev-hire-woad.vercel.app/api/auth/google/callback` and is now authorized on the Google web client. Vercel currently flags `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET` as Config values that look like secrets; convert both to encrypted Secret variables. Vercel requires fresh MFA verification for environment-value changes. Use separate MongoDB databases and OAuth clients for Preview and Production, and keep privileged administrator emails out of shared previews. The client uses same-origin `/api` requests in production, so no public API URL variable is needed.
+The Vercel production environment has `MONGODB_URI`, `CLIENT_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, and `ADMIN_EMAILS`. `MONGODB_URI` is stored as a Secret and comes from the Atlas integration. The Google callback URI is `https://dev-hire-woad.vercel.app/api/auth/google/callback` and is authorized on the Google web client. Production sign-in, profile access, session persistence after reload, and logout were verified. Vercel currently flags `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET` as Config values that look like secrets; convert both to encrypted Secret variables. Vercel requires fresh MFA verification for environment-value changes. Use separate MongoDB databases and OAuth clients for Preview and Production, and keep privileged administrator emails out of shared previews. The client uses same-origin `/api` requests in production, so no public API URL variable is needed.
 
 ## Logs and error monitoring
 
@@ -43,10 +43,10 @@ For elevated errors, check readiness, database connectivity, the host's recent J
 
 ## Pre-launch checklist
 
-- [ ] Production OAuth URLs and consent-screen access verified.
+- [x] Production OAuth URLs and consent-screen access verified.
 - [ ] Secrets stored in the host secret manager and absent from client artifacts.
-- [ ] HTTPS, CORS origin, and session cookie settings checked for production.
-- [ ] Liveness/readiness health checks configured.
+- [x] HTTPS, CORS origin, and secure session cookie settings checked for production.
+- [x] Liveness/readiness health endpoint verified in production.
 - [ ] JSON logs delivered to an alerting destination; 5xx and readiness alerts exercised.
 - [ ] Automated database backup retention and restore drill recorded.
 - [ ] Smoke tests pass and prior release artifacts are available for rollback.

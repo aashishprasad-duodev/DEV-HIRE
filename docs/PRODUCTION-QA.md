@@ -1,18 +1,18 @@
 # DEV-HIRE production route and feature audit
 
-Target: `https://dev-hire-woad.vercel.app`. The deployed app uses MongoDB Atlas, which currently contains no published jobs. User journeys that require records were tested against the isolated local MongoDB journey-test database instead of adding test data to production.
+Target: `https://dev-hire-woad.vercel.app`. The deployed app uses MongoDB Atlas. The latest public API check returned three identical published DevOps records from one hirer. User journeys that require writes were tested against the isolated local MongoDB journey-test database instead of adding test data to production.
 
 ## Live route checks
 
 | Route or view | Result | Evidence and limits |
 | --- | --- | --- |
-| `/` and Home | Pass | Homepage rendered. Search, location, workplace, employment, salary, experience, posted-date filters, and Clear filters worked with a non-matching query. Empty results and disabled pagination were expected because the production job count is zero. |
+| `/` and Home | Partial | Homepage is live. The public API returns three identical published DevOps records under one hirer. The duplicate guard now blocks additional matching posts; those existing records were not changed. A fresh browser session was not available for a full UI replay after this deployment. |
 | Profile view | Partial | Viewed while signed in as the configured administrator. Identity and profile controls rendered. The profile form was not submitted in production; profile save and theme persistence are covered by the local journey test. |
 | Applied Jobs view | Pass for empty state and controls | Search and status filter changed and reset. The page correctly reported no applications for the signed-in account. |
 | Post a Job view | Partial | Form and owned-jobs empty state rendered. Submitting the blank form was blocked by required fields. During this pass its authenticated `GET /api/jobs/mine` request returned 500 because the named route came after `/api/jobs/:id`; that route-order defect was fixed and deployed. The authenticated view was not re-opened after the browser-control session was interrupted. |
 | Notifications panel | Pass for empty state | Panel opened and closed; production had no notifications. |
 | `/admin` and Admin view | Partial | Direct `/admin` request returned the SPA shell with HTTP 200. Browser control ended before the signed-in Admin tabs could be visited. Admin endpoints and actions were exercised in the local isolated journey test. |
-| Job detail and Apply | Not available in production | There are no published jobs, so production has no detail card to open or apply to. The local test covers job detail lookup, application submission, duplicate rejection, status changes, and withdrawal. |
+| Job detail and Apply | Partial | Published job records exist, but the detail and application UI was not replayed after the latest deployment. The local test covers job detail lookup, application submission, duplicate rejection, status changes, and withdrawal. No production applications were submitted. |
 
 The React app exposes Home, Profile, Applied Jobs, and Post a Job as client-side views under `/`; `/admin` is the only separate app path. Job detail opens from a published job card.
 
@@ -23,12 +23,16 @@ The React app exposes Home, Profile, Applied Jobs, and Post a Job as client-side
 | `GET /api/health/live` | `200`, live |
 | `GET /api/health/ready` | `200`, Atlas connected |
 | `GET /api/auth/me` without a browser session | `200`, signed out |
-| `GET /api/jobs` | `200`, zero published jobs |
+| `GET /api/jobs` | `200`, three published records; all three are matching DevOps posts from one hirer |
 | `GET /api/jobs/mine` without a session | `401 UNAUTHORIZED` after the route fix |
 | `GET /api/applications/mine` without a session | `401 UNAUTHORIZED` |
 | `GET /api/notifications/mine` without a session | `401 UNAUTHORIZED` |
 | `GET /api/admin/overview` without a session | `401 UNAUTHORIZED` |
 | `GET /api/jobs/not-an-object-id` | `404 NOT_FOUND` |
+
+## Duplicate-post finding
+
+The API returned three already-published records with the same hirer, title, description, location, workplace, and employment type. The new create/update/admin guard rejects another matching active post and checks legacy rows without a key. The three existing records were not closed or deleted because their applications were not available for review in this session. No production job records were created or changed by this pass. A hirer or administrator should review the three records and choose which post to retain before the others are closed.
 
 ## Isolated end-to-end coverage
 

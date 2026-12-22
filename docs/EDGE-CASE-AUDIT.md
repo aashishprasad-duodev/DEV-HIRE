@@ -80,3 +80,5 @@ All 50 cases below passed in the isolated MongoDB journey test (`npm --prefix se
 ## Limits
 
 This rule catches exact normalized content duplicates. It does not use fuzzy language matching, so a person could evade the rule by substantially rewriting the description. That avoids blocking legitimate repeated openings with the same title and location. If DEV-HIRE needs stronger semantic matching, it should add a reviewed similarity threshold and a way to distinguish multiple openings.
+
+The latest production API check found three already-published exact DevOps duplicates under one hirer. The guard blocks further matching creates, but it does not automatically close historical rows. Their application counts were not available through the current access, so no live job was changed. Review and close the duplicate records after choosing which one to retain.

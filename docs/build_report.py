@@ -198,7 +198,7 @@ p('docs/OPERATIONS.md documents Node 22 deployment, secret and OAuth configurati
 p('The code quality checks and deployment runbook are complete. Production alert delivery, automated backup retention, and a restore drill still require account-level setup and verification, so they remain open in the release checklist.')
 
 doc.add_heading('12. Milestone 7: production deployment and Atlas readiness', 1)
-p('The GitHub repository is connected to the Vercel project and the client/API production deployment is live at https://dev-hire-woad.vercel.app. vercel.json sends /api requests to the managed Node.js function and the remaining paths to the Vite single-page app. The root package.json pins Node.js 22.x. Production client requests use the same-origin API path. The build script installs the locked root, server, and client dependencies before producing client/dist. The current production Atlas database is empty, so the public job list correctly has no published jobs until production data is added.')
+p('The GitHub repository is connected to the Vercel project and the client/API production deployment is live at https://dev-hire-woad.vercel.app. vercel.json sends /api requests to the managed Node.js function and the remaining paths to the Vite single-page app. The root package.json pins Node.js 22.x. Production client requests use the same-origin API path. The build script installs the locked root, server, and client dependencies before producing client/dist. The latest production API check returned three identical published DevOps records under one hirer. The new guard prevents another matching post; the existing records need an owner/admin review before any are closed.')
 p('The first deployment failures had separate causes. Vercel initially used the wrong output directory and an invalid custom runtime declaration. The API bundle then missed server dependencies, compiled ESM incorrectly, and loaded Mongoose from two module locations. These were corrected by setting client/dist, bundling backend dependencies, declaring the root as ESM, and connecting through the server module used by the models. The stale localhost MongoDB URI was removed and the Atlas integration now supplies the production Secret.')
 code("""// api/index.js: connect with the same Mongoose instance as the models
 import { connectDatabase, createApp } from '../server/src/server.js';
@@ -216,7 +216,7 @@ export default async function handler(req, res) {
   return app(req, res);
 }""")
 p('Production verification returned HTTP 200 from /api/health/ready with database=connected, and /api/jobs returned valid JSON. The Vercel project is live; staging, alert delivery, backup retention, and the verified rollback procedure remain open.')
-figure('vercel-production-screenshot.png', 'Figure 6. Production DEV-HIRE homepage on Vercel; the fresh Atlas database has no published jobs yet.')
+figure('vercel-production-screenshot.png', 'Figure 6. Archived production DEV-HIRE homepage screenshot; the live API now returns three published DevOps records.')
 
 doc.add_page_break()
 doc.add_heading('13. Production Google OAuth root cause and fix', 1)
@@ -238,7 +238,7 @@ app.use(session({
 p('After deployment, the OAuth start response returned a secure devhire.sid cookie with Secure, HttpOnly, and SameSite=Lax. Google sign-in succeeded, /api/auth/me returned the configured account, the profile panel and ADMIN route became available, and the session persisted after reload. Sign-out cleared the session and returned the UI to its signed-out state. The production OAuth smoke check is complete. The exact implementation is in server/src/auth.js; the callback setting is documented in docs/OPERATIONS.md.')
 
 doc.add_heading('14. Current release checklist', 1)
-p('Milestones 1 through 5 are complete. Milestone 6 has code quality checks and operating documentation complete, while production alert delivery and backup/restore verification remain open. Milestone 7 records production deployment, repository connection, Atlas readiness, callback registration, trusted-proxy cookie handling, and production Google sign-in/profile/session/logout checks as complete. Remaining items include storing all secret values as encrypted Vercel Secret values, creating a staging deployment, reviewing and verifying rollback, and defining a v1.1 feedback backlog. The production site and database readiness endpoint are available.')
+p('Milestones 1 through 5 are complete. Milestone 6 has code quality checks and operating documentation complete; production duplicate-post review, alert delivery, and backup/restore verification remain open. Milestone 7 records production deployment, repository connection, Atlas readiness, callback registration, trusted-proxy cookie handling, and production Google sign-in/profile/session/logout checks as complete. Remaining items include storing all secret values as encrypted Vercel Secret values, creating a staging deployment, reviewing and verifying rollback, and defining a v1.1 feedback backlog. The production site and database readiness endpoint are available.')
 p('The detailed release state is in milestones.html. The current deployment and operating steps are in docs/OPERATIONS.md. No credential value, account secret, or authenticator code is included in this report.')
 
 doc.add_heading('15. Duplicate job posting guard and edge-case audit', 1)
@@ -272,7 +272,7 @@ code("""const raceResults = await Promise.all([
 ]);
 assert.deepEqual(raceResults.map(response => response.status).sort(), [201, 409]);""")
 p('The audit checks 50 cases, including Unicode and whitespace variants, attempts to spoof the server key, legacy records, concurrent submissions, edits into duplicates, admin moderation, owner boundaries, lifecycle changes, and malformed input. All 50 passed in the isolated MongoDB journey test. The full server suite passed 6 of 6 tests, and the Vite production build succeeded. The detailed case-by-case checklist is docs/EDGE-CASE-AUDIT.md.')
-figure('vercel-production-screenshot.png', 'Figure 7. Production DEV-HIRE interface screenshot. Duplicate rejection and concurrent writes were verified through the isolated API journey test.')
+figure('vercel-production-screenshot.png', 'Figure 7. Archived DEV-HIRE production interface. Duplicate rejection and concurrent writes were verified through the isolated API journey test.')
 
 doc.save(OUT)
 print(OUT)

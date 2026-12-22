@@ -55,6 +55,10 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const ready = await fetch(`${baseUrl}/api/health/ready`);
   assert.equal(ready.status, 200);
   assert.equal((await ready.json()).database, 'connected');
+  const anonymousJobs = await fetch(`${baseUrl}/api/jobs/mine`);
+  assert.equal(anonymousJobs.status, 401);
+  const malformedJobId = await fetch(`${baseUrl}/api/jobs/not-an-object-id`);
+  assert.equal(malformedJobId.status, 404);
 
   async function login(identity) {
     const start = await fetch(`${baseUrl}/api/auth/google`, { redirect: 'manual' });
@@ -82,6 +86,9 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   const hirer = await login('hirer');
   assert.equal(hirer.me.user.accountRole, 'USER');
   assert.equal(hirer.me.user.isHirer, false);
+  const emptyHirerJobs = await fetch(`${baseUrl}/api/jobs/mine`, { headers: { cookie: hirer.cookie } });
+  assert.equal(emptyHirerJobs.status, 200);
+  assert.equal((await emptyHirerJobs.json()).count, 0);
   const jobResponse = await fetch(`${baseUrl}/api/jobs`, {
     method: 'POST', headers: { cookie: hirer.cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ title: 'Journey Test Engineer', description: 'End-to-end test role', location: 'Remote', workplace: 'REMOTE', employmentType: 'FULL_TIME', skills: ['Node.js'], status: 'PUBLISHED' })
@@ -89,6 +96,9 @@ test('OAuth, job publishing, application review, and admin moderation journeys c
   assert.equal(jobResponse.status, 201);
   const job = (await jobResponse.json()).data;
   assert.equal(job.status, 'PUBLISHED');
+  const hirerJobs = await fetch(`${baseUrl}/api/jobs/mine`, { headers: { cookie: hirer.cookie } });
+  assert.equal(hirerJobs.status, 200);
+  assert.equal((await hirerJobs.json()).count, 1);
   const hirerAfterPost = await (await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie: hirer.cookie } })).json();
   assert.equal(hirerAfterPost.data.user.isHirer, true);
 

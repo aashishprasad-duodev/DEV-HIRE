@@ -71,8 +71,13 @@ app.get('/api/jobs', async (req, res, next) => {
     res.json({ data, count, page, limit, pages: Math.ceil(count / limit) });
   } catch (error) { next(error); }
 });
+app.get('/api/jobs/mine', requireUser, async (req, res, next) => {
+  try { const data = await Job.find({ hirerId: req.user.id, status: { $ne: 'REMOVED' } }).sort({ updatedAt: -1 }).lean(); res.json({ data, count: data.length }); }
+  catch (error) { next(error); }
+});
 app.get('/api/jobs/:id', async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Published job not found' } });
     const data = await Job.findOne({ _id: req.params.id, status: 'PUBLISHED' }).populate('hirerId', 'displayName avatarUrl isHirer').lean();
     if (!data) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Published job not found' } });
     res.json({ data });
@@ -174,10 +179,6 @@ function jobInput(body, partial = false) {
   if (input.location) input.location = input.location.trim();
   return input;
 }
-app.get('/api/jobs/mine', requireUser, async (req, res, next) => {
-  try { const data = await Job.find({ hirerId: req.user.id, status: { $ne: 'REMOVED' } }).sort({ updatedAt: -1 }).lean(); res.json({ data, count: data.length }); }
-  catch (error) { next(error); }
-});
 app.post('/api/jobs', requireUser, async (req, res, next) => {
   try {
     const input = jobInput(req.body);

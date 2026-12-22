@@ -23,7 +23,7 @@ The local DEV-HIRE Google Cloud project has a web client with `http://localhost:
 
 After configuration, a first successful Google sign-in creates a USER account and profile. Profile edits use the signed-in session. No administrator account is created by sign-in.
 
-Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, and email collision protection. Tests use a temporary database and remove it afterward.
+Run `npm --prefix server test` against a local MongoDB service to check account creation, verified email requirements, suspended account refusal, email collision protection, direct admin API denial, and the OAuth-to-job-to-application-to-admin journey. Journey tests use a deterministic local Google strategy and temporary MongoDB databases; they do not contact Google. Test databases are removed afterward.
 
 See [PRD.md](PRD.md), [ERD.md](ERD.md), and [milestones.html](milestones.html) for the intended product and roadmap. Milestone 6 quality hardening and Milestone 7 launch remain.
 

@@ -3,15 +3,17 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
+import { fileURLToPath } from 'node:url';
 import { Application, ApplicationStatusHistory, AuditLog, Job, Notification, Profile, Report, User } from './models.js';
 import { configureAuth, requireUser } from './auth.js';
 import { createAdminRouter } from './admin-router.js';
 
+export function createApp(authOptions) {
 const app = express();
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
-configureAuth(app);
+configureAuth(app, authOptions);
 app.use(createAdminRouter());
 app.get('/api/health', (_req, res) => res.json({ service: 'DEV-HIRE API', status: mongoose.connection.readyState === 1 ? 'ok' : 'unavailable' }));
 app.get('/api/jobs', async (req, res, next) => {
@@ -184,8 +186,12 @@ app.use((error, _req, res, _next) => {
   console.error(error);
   res.status(error.status || 500).json({ error: { code: error.status ? 'INVALID_INPUT' : 'INTERNAL_ERROR', message: error.status ? error.message : 'Unexpected server error' } });
 });
+return app;
+}
 
 const port = Number(process.env.PORT || 5000);
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire')
-  .then(() => app.listen(port, () => console.log(`DEV-HIRE API running on ${port}`)))
-  .catch(error => { console.error('MongoDB connection failed:', error.message); process.exitCode = 1; });
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire')
+    .then(() => createApp().listen(port, () => console.log(`DEV-HIRE API running on ${port}`)))
+    .catch(error => { console.error('MongoDB connection failed:', error.message); process.exitCode = 1; });
+}

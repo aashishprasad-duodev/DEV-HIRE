@@ -10,11 +10,13 @@ const adminEmails = new Set(String(process.env.ADMIN_EMAILS || '').split(',').ma
 const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
 const callbackUrl = process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback';
 
-export function configureAuth(app) {
+export function configureAuth(app, { googleStrategy } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) throw new Error('SESSION_SECRET is required in production');
+  const sessionStore = MongoStore.create({ mongoUrl: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire' });
+  app.locals.sessionStore = sessionStore;
   app.use(session({
     name: 'devhire.sid', secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
-    store: MongoStore.create({ mongoUrl: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dev_hire' }),
+    store: sessionStore,
     resave: false, saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 7 * 24 * 60 * 60 * 1000 }
   }));
@@ -26,7 +28,8 @@ export function configureAuth(app) {
     try { done(null, await User.findById(id)); } catch (error) { done(error); }
   });
 
-  if (oauthConfigured) passport.use(new GoogleStrategy({
+  if (googleStrategy) passport.use(googleStrategy);
+  else if (oauthConfigured) passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     callbackURL: callbackUrl, state: true
   }, async (_accessToken, _refreshToken, google, done) => {
@@ -34,8 +37,8 @@ export function configureAuth(app) {
     catch (error) { done(error); }
   }));
 
-  app.get('/api/auth/google', oauthConfigured ? passport.authenticate('google', { scope: ['profile', 'email'] }) : (_req, res) => res.status(503).json({ error: { code: 'OAUTH_NOT_CONFIGURED', message: 'Google sign-in is not configured yet' } }));
-  if (oauthConfigured) app.get('/api/auth/google/callback', passport.authenticate('google', { failureRedirect: `${clientUrl}/?auth=failed` }), (_req, res) => res.redirect(`${clientUrl}/?auth=success`));
+  app.get('/api/auth/google', oauthConfigured || googleStrategy ? passport.authenticate('google', { scope: ['profile', 'email'] }) : (_req, res) => res.status(503).json({ error: { code: 'OAUTH_NOT_CONFIGURED', message: 'Google sign-in is not configured yet' } }));
+  if (oauthConfigured || googleStrategy) app.get('/api/auth/google/callback', passport.authenticate('google', { failureRedirect: `${clientUrl}/?auth=failed` }), (_req, res) => res.redirect(`${clientUrl}/?auth=success`));
   app.get('/api/auth/me', async (req, res, next) => {
     try {
       if (!req.user) return res.json({ data: null, oauthConfigured });

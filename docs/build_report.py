@@ -169,5 +169,16 @@ code("""for (const [method, path] of protectedRequests) {
 }""")
 p('Verification completed locally: server test suite passed (5 tests), both server and router syntax checks passed. The first quality task is complete; end-to-end journeys and the remaining hardening tasks are still open.')
 
+doc.add_heading('9. Milestone 6: end-to-end journeys', 1)
+p('The Express application is exported as a factory for HTTP integration tests. A deterministic Passport strategy stands in for Google’s external servers while real session middleware, account creation, MongoDB models, API handlers, and authorization remain active. The test walks through Google redirect and callback, default USER creation, job publication and HIRER capability, candidate application, owner-only status review, candidate status search, notification and history records, then ADMIN dashboard access, job moderation, audit logging, and public removal.')
+code("""const admin = await login('admin');
+assert.equal(admin.me.user.accountRole, 'ADMIN');
+const moderation = await fetch(`${baseUrl}/api/admin/jobs/${job._id}`, {
+  method: 'PATCH', headers: { cookie: admin.cookie, 'content-type': 'application/json' },
+  body: JSON.stringify({ status: 'REMOVED', flagged: true })
+});
+assert.equal(moderation.status, 200);""")
+p('The complete server suite now contains 6 passing tests, including the HTTP journey. The client production build and server/router syntax checks pass. The OAuth test provider is deterministic and local; production Google credentials are not contacted by automated tests.')
+
 doc.save(OUT)
 print(OUT)
